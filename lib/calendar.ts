@@ -1,16 +1,16 @@
 // The calendar artwork (scenery, mascot, frame, logo, "2027 / Stay Flexible", all 12 months, holidays, footer)
-// is the finished design from Helios_Calender_2027_V7.ai, flattened into ONE transparent image with a
-// hole where the user's photo goes: /calendar-2027.webp. Only the photo is dynamic.
+// is the designer's own export (Helios_Calender_2027_V7-02.jpg), used pixel-for-pixel, with a transparent
+// hole where the user's photo goes: /calendar-2027-v2.webp (lossless). Only the photo is dynamic.
 //
-// All layout numbers are in output pixels: 2195 x 2796 px = 7 x 9 in trim at 300 dpi + 0.1575 in bleed.
-// The design file has no bleed, so the outer edge pixels were extended to fill the bleed area.
+// All layout numbers are in output pixels: 2101 x 2701 px (7 x 9 in at 300 dpi, same size as the designer's export).
+// There is no bleed in the design file.
 
 export const YEAR = 2027;
-export const PAGE_W = 2195;
-export const PAGE_H = 2796;
+export const PAGE_W = 2101;
+export const PAGE_H = 2701;
 
-// Trim box inside the page (what the customer sees on screen). Bleed = 47 px left/right, 48 px top/bottom.
-export const TRIM = { x: 47, y: 48, w: 2100, h: 2700 };
+// The design has no bleed, so the page IS the trim (shown whole on screen).
+export const TRIM = { x: 0, y: 0, w: PAGE_W, h: PAGE_H };
 
 export const COLORS = {
   cream: '#FCFBF1',
@@ -18,15 +18,15 @@ export const COLORS = {
 };
 
 export const ASSETS = {
-  overlay: '/calendar-2027.webp',
+  overlay: '/calendar-2027-v2.webp',
 };
 
 // Photo opening in the artwork (4:3, rounded corners). The photo is drawn behind the artwork, so it only
 // needs to reach under the frame; PHOTO_UNDERLAP px extra on every side keeps anti-aliased edges clean.
-export const HOLE = { x: 433, y: 422, w: 972, h: 730 };
+export const HOLE = { x: 386, y: 374, w: 973, h: 730 };
 export const PHOTO_UNDERLAP = 10;
 
-// Percent helpers for the on-screen (HTML) version; positions are relative to the full page incl. bleed.
+// Percent helpers for the on-screen (HTML) version; positions are relative to the full page.
 export const pctX = (px: number) => `${((px / PAGE_W) * 100).toFixed(3)}%`;
 export const pctY = (px: number) => `${((px / PAGE_H) * 100).toFixed(3)}%`;
 
@@ -76,7 +76,7 @@ export function preloadCalendarAssets() {
   return assetsPromise;
 }
 
-/** Draws the full calendar at 2195 x 2796 px (300 dpi incl. bleed) and returns the canvas. */
+/** Draws the full calendar at 2101 x 2701 px (300 dpi) and returns the canvas. */
 export async function drawCalendar(photo: HTMLImageElement | null, opts: { sample?: boolean } = {}): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas');
   canvas.width = PAGE_W;

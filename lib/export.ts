@@ -1,22 +1,22 @@
-/** Final print size: 2195 x 2796 px (trim + bleed at 300 dpi). */
-export const JPEG_W = 2195;
-export const JPEG_H = 2796;
-export const JPEG_QUALITY = 0.95;
+/** Final print size: 2101 x 2701 px (7 x 9 in at 300 dpi, same as the designer's export). */
+export const JPEG_W = 2101;
+export const JPEG_H = 2701;
+export const JPEG_QUALITY = 100;
 
-/** Full-resolution print JPEG (2195 x 2796 px). Any 1 px rounding difference is absorbed by a tiny scale. */
+/**
+ * Print JPEG, encoded with jpeg-js at quality 100 and full-resolution colour (4:4:4).
+ * The browser's own canvas.toBlob() always halves the colour resolution (4:2:0), which blurs the coloured
+ * text and icon edges — visible against the designer's file — so we encode it ourselves.
+ */
 export async function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
-  const out = document.createElement('canvas');
-  out.width = JPEG_W;
-  out.height = JPEG_H;
-  const x = out.getContext('2d');
+  const x = canvas.getContext('2d');
   if (!x) throw new Error('canvas');
-  x.fillStyle = '#fff'; // JPEG has no transparency
-  x.fillRect(0, 0, JPEG_W, JPEG_H);
-  x.imageSmoothingQuality = 'high';
-  x.drawImage(canvas, 0, 0, JPEG_W, JPEG_H);
-  const blob = await new Promise<Blob | null>((res) => out.toBlob(res, 'image/jpeg', JPEG_QUALITY));
-  if (!blob) throw new Error('jpeg');
-  return blob;
+  if (canvas.width !== JPEG_W || canvas.height !== JPEG_H) throw new Error('unexpected canvas size');
+  const { data } = x.getImageData(0, 0, JPEG_W, JPEG_H); // opaque: the page is painted on cream, so no alpha to flatten
+  await new Promise((r) => setTimeout(r, 0)); // let the "busy" state paint before the ~1 s encode
+  const { encode } = await import('jpeg-js');
+  const jpg = encode({ data, width: JPEG_W, height: JPEG_H }, JPEG_QUALITY);
+  return new Blob([new Uint8Array(jpg.data)], { type: 'image/jpeg' });
 }
 
 export function saveBlob(blob: Blob, filename: string) {

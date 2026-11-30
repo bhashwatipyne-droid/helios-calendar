@@ -10,7 +10,7 @@ import { canvasToJpeg, saveBlob, storeFinalCalendar } from '@/lib/export';
 
 type Format = 'jpg';
 const FORMATS: { id: Format; title: string; sub: string }[] = [
-  { id: 'jpg', title: 'JPEG image', sub: 'High-resolution, 2195 × 2796 px — print quality' },
+  { id: 'jpg', title: 'JPEG image', sub: 'High-resolution, 2101 × 2701 px — print quality' },
 ];
 
 const MAX_BYTES = 15 * 1024 * 1024;

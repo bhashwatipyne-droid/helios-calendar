@@ -10,10 +10,10 @@ Next.js (App Router) site where distributors log in, upload a photo into the 202
 
 ## Output
 
-- Page: 7 × 9 in trim + 0.1575 in bleed = 2195 × 2796 px at 300 dpi, from `Helios_Calender_2027_V7.ai` (the design has no bleed, so edge pixels are extended into it)
-- Download: **2195 × 2796 px JPEG (quality 95) at 300 dpi**
-- Photo slot: 972 × 730 px (4:3, rounded corners) → ask users for at least ~1000 × 750 px
-- Artwork: everything except the photo is one flattened image, `public/calendar-2027.webp`, with a transparent photo opening. To update the design, re-export it from the .ai with the photo opening transparent and replace that file (keep 2195 × 2796 px).
+- Page: 7 × 9 in at 300 dpi = 2101 × 2701 px, pixel-for-pixel from the designer's `Helios_Calender_2027_V7-02.jpg` (the design has no bleed)
+- Download: **2101 × 2701 px JPEG (quality 100, full-colour 4:4:4) at 300 dpi**
+- Photo slot: 973 × 730 px (4:3, rounded corners) → ask users for at least ~1000 × 750 px
+- Artwork: everything except the photo is one flattened image, `public/calendar-2027-v2.webp` (lossless), with a transparent photo opening. To update the design, have the designer export a PNG with the photo area transparent, convert it to lossless WebP, and use a new file name (assets are cached for a day).
 
 All layout numbers live in `lib/calendar.ts` (one place for both the on-screen preview and the JPEG export).
 
@@ -43,7 +43,7 @@ Without these, a placeholder "I'm not a robot" checkbox is shown and no captcha 
 ## Privacy & storage
 
 The user's **original photo never leaves their device** — it is read, cropped, previewed and drawn into the calendar in the browser.
-After the calendar is generated, only the **finished print JPEG** (2195 × 2796 px, quality 95, ~1–2 MB) is saved to Cloudflare R2 (bucket `helios-calendars`) as `calendars/<year>/<ARN or mobile>.jpg`.
+After the calendar is generated, only the **finished print JPEG** (2101 × 2701 px, quality 100, ~4 MB) is saved to Cloudflare R2 (bucket `helios-calendars`) as `calendars/<year>/<ARN or mobile>.jpg`.
 One fixed key per distributor, so re-downloading overwrites the file instead of adding new ones.
 Uploads use short-lived presigned URLs issued by `/api/upload-urls` (needs the login cookie).
 
@@ -58,6 +58,6 @@ The R2 bucket's CORS rule must allow `PUT` and `GET` from the site's origins (`h
 app/            layout, login page, /calendar page, /api/login
 components/     LoginArt, LoginForm, Recaptcha, CalendarArt, CalendarScreen, Modals
 lib/            calendar.ts (layout + export), auth.ts
-public/         logo, calendar-2027.webp (artwork), Poppins fonts
+public/         logo, calendar-2027-v2.webp (artwork), Poppins fonts
 middleware.ts   protects /calendar
 ```
