@@ -15,7 +15,7 @@ const FORMATS: { id: Format; title: string; sub: string }[] = [
 
 const MAX_BYTES = 15 * 1024 * 1024;
 const PROCESSING_MS = 500;
-const ASPECT_TOLERANCE = 0.02; // photos within 2% of 5:4 skip the crop step
+const ASPECT_TOLERANCE = 0.02; // photos within 2% of 4:3 skip the crop step
 
 export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLabel: string; loginPath?: string }) {
   const router = useRouter();
@@ -87,7 +87,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
       setError('');
       const ratio = img.naturalWidth / img.naturalHeight;
       if (Math.abs(ratio - CROP_RATIO) / CROP_RATIO > ASPECT_TOLERANCE) {
-        setCropSource(img); // not 5:4 -> let the user crop / resize first
+        setCropSource(img); // not 4:3 -> let the user crop / resize first
       } else {
         commitPhoto(src, img);
       }

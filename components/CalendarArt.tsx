@@ -1,10 +1,7 @@
 'use client';
 
-import { useMemo, type ChangeEvent, type MouseEvent } from 'react';
-import {
-  ASSETS, COLORS, FIRST_ROW_CY, FRAME, HOLE, LOGO, PAGE_H, PAGE_W, WEEKDAYS, WEEKDAY_CY, YEAR_PATH, YEAR_STROKE,
-  buildMonths, cellLeft, cellTop, pctX, pctY, CELL_H,
-} from '@/lib/calendar';
+import type { ChangeEvent, MouseEvent } from 'react';
+import { ASSETS, HOLE, PAGE_H, PAGE_W, PHOTO_UNDERLAP, TRIM, pctX, pctY } from '@/lib/calendar';
 
 type Props = {
   photo: string | null;
@@ -22,20 +19,27 @@ export default function CalendarArt({ photo, processing, onFile, locked = false,
     e.preventDefault(); // don't open the file picker yet
     onBlocked?.();
   };
-  const months = useMemo(() => buildMonths(), []);
   const showEmpty = !photo && !processing;
 
   return (
     <div className="calwrap">
       <div className="cal">
-        <img className="layer" src={ASSETS.doodles} alt="" style={{ inset: 0, width: '100%', height: '100%', opacity: 0.08 }} />
-
-        <div className="hole" style={{ left: pctX(HOLE.x), top: pctY(HOLE.y), width: pctX(HOLE.w), height: pctY(HOLE.h) }}>
+        {/* The page incl. bleed is larger than the trim; .cal clips it so only the trim is shown. */}
+        <div
+          className="page"
+          style={{
+            left: `${(-TRIM.x / TRIM.w) * 100}%`,
+            top: `${(-TRIM.y / TRIM.h) * 100}%`,
+            width: `${(PAGE_W / TRIM.w) * 100}%`,
+            height: `${(PAGE_H / TRIM.h) * 100}%`,
+          }}
+        >
+        <div className="hole" style={{ left: pctX(HOLE.x - PHOTO_UNDERLAP), top: pctY(HOLE.y - PHOTO_UNDERLAP), width: pctX(HOLE.w + 2 * PHOTO_UNDERLAP), height: pctY(HOLE.h + 2 * PHOTO_UNDERLAP) }}>
           {showEmpty && (
             <label className="empty" onClick={guard}>
               <span className="up">Upload your photo here</span>
               <span className="note">
-                Photo of 5:4 (landscape) aspect ratio is
+                Photo of 4:3 (landscape) aspect ratio is
                 <br />
                 recommended for best results
               </span>
@@ -82,29 +86,8 @@ export default function CalendarArt({ photo, processing, onFile, locked = false,
           )}
         </div>
 
-        <img className="layer" src={ASSETS.frame} alt="" style={{ left: pctX(FRAME.x), top: pctY(FRAME.y), width: pctX(FRAME.w), height: pctY(FRAME.h) }} />
-        <img className="layer" src={ASSETS.logo} alt="Helios Mutual Fund — Har term ke liye" style={{ left: pctX(LOGO.x), top: pctY(LOGO.y), width: pctX(LOGO.w), height: 'auto' }} />
-
-        <svg className="layer" style={{ inset: 0, width: '100%', height: '100%' }} viewBox={`0 0 ${PAGE_W} ${PAGE_H}`} aria-hidden="true">
-          <path d={YEAR_PATH} fill="none" stroke={COLORS.orange} strokeWidth={YEAR_STROKE} strokeLinejoin="round" />
-          <path d={YEAR_PATH} fill={COLORS.cream} />
-        </svg>
-
-        {months.map((m) => (
-          <div key={m.name} className="mon" style={{ left: pctX(m.x), top: pctY(m.y) }}>
-            <div className="mbar">{m.name}</div>
-            {WEEKDAYS.map((w, k) => (
-              <div key={k} className={k === 6 ? 'cell wd sun' : 'cell wd'} style={{ left: cellLeft(k), top: cellTop(WEEKDAY_CY) }}>
-                {w}
-              </div>
-            ))}
-            {m.days.map((d) => (
-              <div key={d.label} className={d.sunday ? 'cell sun' : 'cell'} style={{ left: cellLeft(d.col), top: cellTop(FIRST_ROW_CY + d.row * CELL_H) }}>
-                {d.label}
-              </div>
-            ))}
-          </div>
-        ))}
+        <img className="layer" src={ASSETS.overlay} alt="Helios Mutual Fund 2027 calendar: Stay Flexible" style={{ inset: 0, width: '100%', height: '100%' }} />
+        </div>
       </div>
     </div>
   );

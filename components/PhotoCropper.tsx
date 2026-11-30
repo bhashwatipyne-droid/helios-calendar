@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { loadImage } from '@/lib/calendar';
 
-export const CROP_RATIO = 5 / 4; // matches the calendar photo slot (238.24 x 190.83 pt)
+export const CROP_RATIO = 4 / 3; // matches the calendar photo opening (972 x 730 px at 300 dpi)
 const OUT_W = 1240; // output size (~375 dpi in the slot, comfortably above 300)
 const OUT_H = Math.round(OUT_W / CROP_RATIO);
 const MAX_ZOOM = 4;
@@ -16,8 +16,8 @@ type Props = {
 };
 
 /**
- * 5:4 crop / resize step.
- * zoom = 1  -> the photo fills the 5:4 frame (largest 5:4 area of the photo)
+ * 4:3 crop / resize step.
+ * zoom = 1  -> the photo fills the 4:3 frame (largest 4:3 area of the photo)
  * zoom < 1  -> zoomed out so more of the photo fits; empty space is filled with a blurred copy
  */
 export default function PhotoCropper({ image, onCancel, onApply }: Props) {
@@ -117,7 +117,7 @@ export default function PhotoCropper({ image, onCancel, onApply }: Props) {
     <div className="overlay">
       <div className="dialog crop" role="dialog" aria-modal="true" aria-labelledby="crop-title">
         <h2 id="crop-title">Adjust your photo</h2>
-        <p className="crop-hint">Your photo doesn&apos;t match the 5:4 frame. Drag to reposition and use the slider to zoom.</p>
+        <p className="crop-hint">Your photo doesn&apos;t match the 4:3 frame. Drag to reposition and use the slider to zoom.</p>
 
         <div
           ref={view}

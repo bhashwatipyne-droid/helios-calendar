@@ -73,9 +73,10 @@ a:hover { color: #9A4212; }
 .btn:hover { background: #C95F10; }
 .btn:disabled { background: #DAD6CF; color: #6E685F; cursor: not-allowed; }
 
-/* ---------- Calendar artwork (all positions are % of the 526.68 x 670.68 pt page) ---------- */
+/* ---------- Calendar artwork (all positions are % of the 2195 x 2796 px page incl. bleed; .cal shows the 2100 x 2700 px trim) ---------- */
 .calwrap { width: 100%; container-type: inline-size; }
-.cal { position: relative; width: 100%; aspect-ratio: 526.68 / 670.68; background: #FCFBF1; overflow: hidden; font-family: Poppins, sans-serif; }
+.cal { position: relative; width: 100%; aspect-ratio: 2100 / 2700; background: #FCFBF1; overflow: hidden; font-family: Poppins, sans-serif; }
+.cal .page { position: absolute; }
 .cal .layer { position: absolute; display: block; pointer-events: none; }
 .hole { position: absolute; overflow: hidden; background: #F1F1F1; }
 .hole > img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -108,11 +109,6 @@ a:hover { color: #9A4212; }
 .note2 { font-size: 1.71cqw; line-height: 1.25; color: #9C9C9C; margin-top: 2.6cqw; }
 .proc { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 1.6cqw; background: #F1F1F1; font-size: 2.8cqw; font-weight: 600; color: var(--orange); }
 .spin { width: 3.4cqw; height: 3.4cqw; border-radius: 50%; border: .5cqw solid #F6CBAA; border-top-color: var(--orange); animation: spin .8s linear infinite; }
-.mon { position: absolute; width: 18.465%; height: 14.165%; pointer-events: none; }
-.mbar { position: absolute; left: 0; top: 0; width: 100%; height: 13.947%; padding-left: .6456cqw; background: var(--orange); color: #fff; font-weight: 500; font-size: 2.0886cqw; line-height: 2.516cqw; white-space: nowrap; }
-.cell { position: absolute; width: 15.301%; height: 11.284%; text-align: center; font-weight: 500; font-size: 1.633cqw; line-height: 2.035cqw; color: #231F20; }
-.cell.wd { font-size: 1.519cqw; }
-.cell.sun { color: #E2231A; }
 
 /* ---------- Modals ---------- */
 .overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(30,26,22,.55); }
@@ -123,7 +119,7 @@ a:hover { color: #9A4212; }
 .dialog.sample { max-width: 560px; max-height: calc(100vh - 32px); overflow: auto; padding: 20px 20px 24px; display: flex; flex-direction: column; gap: 14px; }
 .dialog.sample h2 { margin: 6px 52px 0 0; font-size: 20px; font-weight: 700; }
 .dialog.sample img { width: 100%; height: auto; display: block; border: 1px solid #DDD8CF; }
-.sample-loading { aspect-ratio: 526.68 / 670.68; display: flex; align-items: center; justify-content: center; background: #FCFBF1; color: #6B6358; }
+.sample-loading { aspect-ratio: 2100 / 2700; display: flex; align-items: center; justify-content: center; background: #FCFBF1; color: #6B6358; }
 .x { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; border: 0; background: transparent; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--ink); }
 .x:hover { background: #F2EEE6; }
 .check { animation: pop .5s ease-out both; margin-top: 18px; }
@@ -132,7 +128,7 @@ a:hover { color: #9A4212; }
 .dialog.crop { max-width: 600px; max-height: calc(100vh - 32px); overflow: auto; padding: 24px clamp(16px, 4vw, 28px) 24px; display: flex; flex-direction: column; gap: 14px; }
 .dialog.crop h2 { margin: 0; font-size: 22px; font-weight: 700; color: var(--ink); }
 .crop-hint { margin: 0; font-size: 15px; line-height: 1.5; color: #4A4036; }
-.crop-view { position: relative; width: 100%; aspect-ratio: 5 / 4; overflow: hidden; background: #F1F1F1; border-radius: 4px; cursor: grab; touch-action: none; user-select: none; outline: none; }
+.crop-view { position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; background: #F1F1F1; border-radius: 4px; cursor: grab; touch-action: none; user-select: none; outline: none; }
 .crop-view:active { cursor: grabbing; }
 .crop-view:focus-visible { box-shadow: 0 0 0 3px var(--orange); }
 .crop-bg { position: absolute; inset: -30px; width: calc(100% + 60px); height: calc(100% + 60px); object-fit: cover; filter: blur(24px) brightness(1.05); pointer-events: none; }

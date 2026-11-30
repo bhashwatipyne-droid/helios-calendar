@@ -9,7 +9,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: '/fonts/:path*', headers: cache },
-      { source: '/(logo|frame|doodles).png', headers: cache },
+      { source: '/logo.png', headers: cache },
+      { source: '/calendar-2027.webp', headers: cache },
     ];
   },
 };

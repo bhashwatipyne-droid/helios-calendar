@@ -10,9 +10,10 @@ Next.js (App Router) site where distributors log in, upload a photo into the 202
 
 ## Output
 
-- Page: 526.68 × 670.68 pt (7 × 9 in trim + 0.1575 in bleed), from `Helios_Calender_Digital_V2.ai`
+- Page: 7 × 9 in trim + 0.1575 in bleed = 2195 × 2796 px at 300 dpi, from `Helios_Calender_2027_V7.ai` (the design has no bleed, so edge pixels are extended into it)
 - Download: **2195 × 2796 px JPEG (quality 95) at 300 dpi**
-- Photo slot: 238.24 × 190.83 pt (5:4) → ask users for at least ~1000 × 800 px
+- Photo slot: 972 × 730 px (4:3, rounded corners) → ask users for at least ~1000 × 750 px
+- Artwork: everything except the photo is one flattened image, `public/calendar-2027.webp`, with a transparent photo opening. To update the design, re-export it from the .ai with the photo opening transparent and replace that file (keep 2195 × 2796 px).
 
 All layout numbers live in `lib/calendar.ts` (one place for both the on-screen preview and the JPEG export).
 
@@ -57,6 +58,6 @@ The R2 bucket's CORS rule must allow `PUT` and `GET` from the site's origins (`h
 app/            layout, login page, /calendar page, /api/login
 components/     LoginArt, LoginForm, Recaptcha, CalendarArt, CalendarScreen, Modals
 lib/            calendar.ts (layout + export), auth.ts
-public/         logo, frame, doodles, Poppins fonts
+public/         logo, calendar-2027.webp (artwork), Poppins fonts
 middleware.ts   protects /calendar
 ```
