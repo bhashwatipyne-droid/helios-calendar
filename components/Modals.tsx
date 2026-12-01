@@ -67,18 +67,18 @@ export function ReplaceModal({ onCancel, onConfirm }: { onCancel: () => void; on
   );
 }
 
-export function SampleModal({ image, onClose }: { image: string | null; onClose: () => void }) {
+export function SampleModal({ image, own, onClose }: { image: string | null; own?: boolean; onClose: () => void }) {
   useEscape(onClose);
   return (
     <div className="overlay" onClick={onClose}>
       <div className="dialog sample" role="dialog" aria-modal="true" aria-labelledby="sample-title" onClick={(e) => e.stopPropagation()}>
         <CloseButton onClose={onClose} />
-        <h2 id="sample-title">Sample calendar</h2>
+        <h2 id="sample-title">{own ? 'Your calendar preview' : 'Sample calendar'}</h2>
         {image ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={image} alt="Sample personalised Helios calendar" />
+          <img src={image} alt={own ? 'Your personalised Helios calendar' : 'Sample personalised Helios calendar'} />
         ) : (
-          <div className="sample-loading">Loading sample…</div>
+          <div className="sample-loading">{own ? 'Preparing your preview…' : 'Loading sample…'}</div>
         )}
       </div>
     </div>

@@ -28,6 +28,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   const [success, setSuccess] = useState(false);
   const [sampleOpen, setSampleOpen] = useState(false);
   const [sampleImg, setSampleImg] = useState<string | null>(null);
+  const [sampleIsUser, setSampleIsUser] = useState(false); // the cached preview image shows the user's own photo
   const [cropSource, setCropSource] = useState<HTMLImageElement | null>(null);
   const [format, setFormat] = useState<Format>('jpg');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -137,7 +138,16 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
 
   async function openSample() {
     setSampleOpen(true);
-    if (!sampleImg) {
+    const own = !!(photo && imgRef.current);
+    const wasOwn = sampleIsUser;
+    setSampleIsUser(own);
+    // Once the user has placed a photo, preview THEIR calendar; the dummy sample only shows when the canvas is empty.
+    if (own && imgRef.current) {
+      setSampleImg(null);
+      const canvas = await drawCalendar(imgRef.current);
+      setSampleImg(canvas.toDataURL('image/jpeg', 0.85));
+    } else if (!sampleImg || wasOwn) {
+      setSampleImg(null);
       const canvas = await drawCalendar(null, { sample: true });
       setSampleImg(canvas.toDataURL('image/jpeg', 0.85));
     }
@@ -166,7 +176,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
         <div className="cp-title">
           <h1>Calendar</h1>
           <button className="linkbtn" type="button" onClick={openSample}>
-            Preview sample
+            {photo ? 'Preview calendar' : 'Preview sample'}
           </button>
         </div>
 
@@ -264,7 +274,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
           }}
         />
       )}
-      {sampleOpen && <SampleModal image={sampleImg} onClose={() => setSampleOpen(false)} />}
+      {sampleOpen && <SampleModal image={sampleImg} own={sampleIsUser} onClose={() => setSampleOpen(false)} />}
       {cropSource && <PhotoCropper image={cropSource} onCancel={() => setCropSource(null)} onApply={commitPhoto} />}
     </main>
   );
