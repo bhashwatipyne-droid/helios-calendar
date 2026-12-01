@@ -10,10 +10,10 @@ Next.js (App Router) site where distributors log in, upload a photo into the 202
 
 ## Output
 
-- Page: 7 × 9 in at 300 dpi = 2101 × 2701 px, pixel-for-pixel from the designer's `Helios_Calender_2027_V7-02.jpg` (the design has no bleed)
+- Page: 7 × 9 in at 300 dpi = 2101 × 2701 px, pixel-for-pixel from the designer's `Helios_Calender_2027_V8-01.jpg` (the design has no bleed)
 - Download: **2101 × 2701 px JPEG (quality 100, full-colour 4:4:4) at 300 dpi**
 - Photo slot: 973 × 730 px (4:3, rounded corners) → ask users for at least ~1000 × 750 px
-- Artwork: everything except the photo is one flattened image, `public/calendar-2027-v2.webp` (lossless), with a transparent photo opening. To update the design, have the designer export a PNG with the photo area transparent, convert it to lossless WebP, and use a new file name (assets are cached for a day).
+- Artwork: everything except the photo is one flattened image, `public/calendar-2027-v3.webp` (lossless), with a transparent photo opening. To update the design, have the designer export a PNG with the photo area transparent, convert it to lossless WebP, and use a new file name (assets are cached for a day).
 
 All layout numbers live in `lib/calendar.ts` (one place for both the on-screen preview and the JPEG export).
 
@@ -58,6 +58,6 @@ The R2 bucket's CORS rule must allow `PUT` and `GET` from the site's origins (`h
 app/            layout, login page, /calendar page, /api/login
 components/     LoginArt, LoginForm, Recaptcha, CalendarArt, CalendarScreen, Modals
 lib/            calendar.ts (layout + export), auth.ts
-public/         logo, calendar-2027-v2.webp (artwork), Poppins fonts
+public/         logo, calendar-2027-v3.webp (artwork), Poppins fonts
 middleware.ts   protects /calendar
 ```
