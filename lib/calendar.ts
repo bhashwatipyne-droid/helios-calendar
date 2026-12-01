@@ -1,6 +1,6 @@
 // The calendar artwork (scenery, mascot, frame, logo, "2027 / Stay Flexible", all 12 months, holidays, footer)
 // is the designer's own export (Helios_Calender_2027_V8-01.jpg), used pixel-for-pixel, with a transparent
-// hole where the user's photo goes: /calendar-2027-v3.webp (lossless). Only the photo is dynamic.
+// hole where the user's photo goes: /calendar-2027-v4.webp (lossless). Only the photo is dynamic.
 //
 // All layout numbers are in output pixels: 2101 x 2701 px (7 x 9 in at 300 dpi, same size as the designer's export).
 // There is no bleed in the design file.
@@ -18,8 +18,8 @@ export const COLORS = {
 };
 
 export const ASSETS = {
-  overlay: '/calendar-2027-v3.webp', // full-size lossless artwork (~2.8 MB): used only to build the download
-  preview: '/calendar-2027-preview.webp', // 1300 px lossy copy (~250 KB): what the page shows, so it loads fast
+  overlay: '/calendar-2027-v4.webp', // full-size lossless artwork (~2.8 MB): used only to build the download
+  preview: '/calendar-2027-preview-v4.webp', // 1300 px lossy copy (~250 KB): what the page shows, so it loads fast
 };
 
 // Photo opening in the artwork (4:3, rounded corners). The photo is drawn behind the artwork, so it only
