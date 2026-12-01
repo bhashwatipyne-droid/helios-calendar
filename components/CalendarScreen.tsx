@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import CalendarArt from './CalendarArt';
 import { SuccessModal, SampleModal, ReplaceModal } from './Modals';
 import PhotoCropper, { CROP_RATIO } from './PhotoCropper';
-import { YEAR, drawCalendar, loadImage, preloadCalendarAssets, loadSamplePhoto } from '@/lib/calendar';
+import { ASSETS, YEAR, drawCalendar, loadImage, preloadCalendarAssets, loadSamplePhoto } from '@/lib/calendar';
 import { canvasToJpeg, saveBlob, storeFinalCalendar } from '@/lib/export';
 
 type Format = 'jpg';
@@ -47,8 +47,16 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   }, []);
 
   useEffect(() => {
-    void preloadCalendarAssets(); // warm the fonts/artwork while the user picks a photo
-    void loadSamplePhoto(); // and the sample portrait for "Preview sample"
+    // The page shows a small preview of the artwork (fast first paint). Only once that is on screen do we quietly
+    // fetch the big print-quality artwork and the sample portrait, so they never compete with the first paint.
+    let cancelled = false;
+    void loadImage(ASSETS.preview).then(() => {
+      if (cancelled) return;
+      const warm = () => { void preloadCalendarAssets(); void loadSamplePhoto(); };
+      if ('requestIdleCallback' in window) window.requestIdleCallback(warm, { timeout: 2500 });
+      else setTimeout(warm, 800);
+    });
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => () => {

@@ -86,7 +86,7 @@ export default function CalendarArt({ photo, processing, onFile, locked = false,
           )}
         </div>
 
-        <img className="layer" src={ASSETS.overlay} alt="Helios Mutual Fund 2027 calendar: Stay Flexible" style={{ inset: 0, width: '100%', height: '100%' }} />
+        <img className="layer" src={ASSETS.preview} fetchPriority="high" decoding="async" alt="Helios Mutual Fund 2027 calendar: Stay Flexible" style={{ inset: 0, width: '100%', height: '100%' }} />
         </div>
       </div>
     </div>

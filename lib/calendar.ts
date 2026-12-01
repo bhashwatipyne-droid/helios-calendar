@@ -18,7 +18,8 @@ export const COLORS = {
 };
 
 export const ASSETS = {
-  overlay: '/calendar-2027-v3.webp',
+  overlay: '/calendar-2027-v3.webp', // full-size lossless artwork (~2.8 MB): used only to build the download
+  preview: '/calendar-2027-preview.webp', // 1300 px lossy copy (~250 KB): what the page shows, so it loads fast
 };
 
 // Photo opening in the artwork (4:3, rounded corners). The photo is drawn behind the artwork, so it only
