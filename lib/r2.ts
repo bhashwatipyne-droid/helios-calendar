@@ -17,7 +17,7 @@ export function r2() {
 export async function presign(method: 'GET' | 'PUT', key: string, expires = 300): Promise<string> {
   const c = r2();
   if (!c) throw new Error('R2 not configured');
-  const url = `${c.base}/${key}?X-Amz-Expires=${expires}`;
+  const url = `${c.base}/${key.split('/').map(encodeURIComponent).join('/')}?X-Amz-Expires=${expires}`;
   return (await c.aws.sign(new Request(url, { method }), { aws: { signQuery: true } })).url;
 }
 
@@ -38,8 +38,9 @@ export async function listAll(prefix: string): Promise<R2Object[]> {
     const xml = await res.text();
     for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
       const b = m[1];
-      const key = b.match(/<Key>([^<]*)<\/Key>/)?.[1];
-      if (!key) continue;
+      const rawKey = b.match(/<Key>([^<]*)<\/Key>/)?.[1];
+      if (!rawKey) continue;
+      const key = rawKey.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'");
       out.push({
         key,
         size: Number(b.match(/<Size>(\d+)<\/Size>/)?.[1] ?? 0),

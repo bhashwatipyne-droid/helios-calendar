@@ -1,0 +1,59 @@
+import { YEAR } from '@/lib/calendar';
+import { isEmployeeId } from '@/lib/auth';
+import map from '@/lib/data/arn-folders.json';
+
+/** [dealer name, RM, city, pincode] per ARN id (built from the BDM sheet by scripts/build-arn-folders.py). */
+const ARNS = map as unknown as Record<string, [string, string, string, string]>;
+
+export const PREFIX = `calendars/${YEAR}/`;
+
+/** Safe single path segment: letters, digits, space . _ - only; everything else becomes "-". */
+export function seg(s: string, max = 60): string {
+  const v = s.replace(/[^A-Za-z0-9 ._-]+/g, '-').replace(/\s+/g, ' ').replace(/-{2,}/g, '-').replace(/^[ .-]+|[ .-]+$/g, '').slice(0, max).trim();
+  return v || 'Unknown';
+}
+
+export type Place = { rm: string; city: string; pincode: string; name: string };
+
+/** Where this id's calendar is filed. Unknown ARNs go to "Unmapped", employees to "Employees". */
+export function placeOf(id: string): Place | null {
+  if (isEmployeeId(id)) return { rm: 'Employees', city: '', pincode: '', name: '' };
+  const hit = ARNS[id];
+  if (!hit) return null;
+  const [name, rm, city, pincode] = hit;
+  return { name, rm, city, pincode };
+}
+
+/**
+ * Storage key for a calendar:
+ *   calendars/2027/<RM>/<City>/<Pincode>/<Dealer name>_<ARN>.jpg
+ * One fixed key per id, so a re-download overwrites. Employees and ARNs missing from the sheet get a flat folder.
+ */
+export function calendarKey(id: string): string {
+  const p = placeOf(id);
+  if (!p) return `${PREFIX}Unmapped/${id}.jpg`;
+  if (isEmployeeId(id)) return `${PREFIX}Employees/${id}.jpg`;
+  return `${PREFIX}${seg(p.rm)}/${seg(p.city)}/${seg(p.pincode, 10)}/${seg(p.name)}_${id}.jpg`;
+}
+
+/** Old flat key used before folders existed (still read, never written). */
+export const legacyKey = (id: string) => `${PREFIX}${id}.jpg`;
+
+/** Keys the admin may ask to download: under this year's prefix, plain safe segments, .jpg only. */
+export function isAllowedKey(key: string): boolean {
+  return key.startsWith(PREFIX) && key.endsWith('.jpg') && key.length < 300 && !key.includes('..') && /^[A-Za-z0-9 ._/-]+$/.test(key) && !key.includes('//');
+}
+
+export type ParsedKey = { rm: string; city: string; pincode: string; file: string; id: string; legacy: boolean };
+
+/** Splits a stored key into its folders and the ARN/employee id (from the end of the file name). */
+export function parseKey(key: string): ParsedKey | null {
+  if (!key.startsWith(PREFIX) || !key.endsWith('.jpg')) return null;
+  const parts = key.slice(PREFIX.length).split('/');
+  const file = parts[parts.length - 1];
+  const stem = file.slice(0, -4);
+  const id = stem.match(/(ARN-\d{3,8}|EMP-[a-z0-9._+-]+_at_[a-z0-9.-]+|[6-9]\d{9})$/)?.[1];
+  if (!id) return null;
+  if (parts.length === 1) return { rm: '', city: '', pincode: '', file, id, legacy: true };
+  return { rm: parts[0] ?? '', city: parts[1] ?? '', pincode: parts[2] ?? '', file, id, legacy: false };
+}
