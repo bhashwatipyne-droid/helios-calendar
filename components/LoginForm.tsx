@@ -71,7 +71,7 @@ export default function LoginForm({ kind = 'mfd' }: { kind?: 'mfd' | 'employee' 
                 inputMode="numeric"
                 autoComplete="username"
                 maxLength={6}
-                placeholder="6-digit number"
+                placeholder="4 to 6 digit number"
                 value={id}
                 onChange={(e) => {
                   setId(e.target.value.replace(/\D/g, '').slice(0, 6));
@@ -89,7 +89,7 @@ export default function LoginForm({ kind = 'mfd' }: { kind?: 'mfd' | 'employee' 
           )}
         </div>
         <Recaptcha onChange={setCaptcha} resetSignal={resetSignal} />
-        <button className="lbtn" type="submit" disabled={(employee ? !id.trim() : id.length !== 6) || !captcha || busy}>
+        <button className="lbtn" type="submit" disabled={(employee ? !id.trim() : id.length < 4) || !captcha || busy}>
           {busy ? 'Please wait…' : 'Get started'}
         </button>
       </div>

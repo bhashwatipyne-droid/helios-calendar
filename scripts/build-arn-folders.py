@@ -5,7 +5,7 @@ Usage:  python3 scripts/build-arn-folders.py path/to/BDM_sheet.xlsx
 Needs:  pip install openpyxl
 
 Output: { "ARN-024216": [dealerName, rmName, city, pincode], ... }
-Keys are the same ids the login produces (ARN- + digits, zero-padded to 6). If an ARN appears twice
+Keys are the same ids the login produces (ARN- + the digits as in the sheet, 4 to 6 digits, no padding). If an ARN appears twice
 the first row wins. RM/city spellings are tidied (trimmed, case-merged) so one RM = one folder.
 """
 import collections, json, re, sys
@@ -35,7 +35,7 @@ for r in rows:
     m = re.fullmatch(r'ARN-?(\d+)', arn)
     if not m:
         continue
-    key = f'ARN-{m.group(1).zfill(6)}' if m.group(1).isdigit() else arn
+    key = f'ARN-{m.group(1)}'
     if key in out:
         dupes += 1
         continue

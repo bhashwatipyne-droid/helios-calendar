@@ -2,10 +2,10 @@ export const SESSION_COOKIE = 'helios_user';
 
 export type LoginKind = 'mfd' | 'employee';
 
-/** ARNs are exactly six digits. Stored/displayed as ARN-123456. */
+/** ARNs are 4 to 6 digits (some distributors have shorter ones). Stored/displayed as ARN-1234 / ARN-123456, no padding. */
 export function normaliseArn(raw: string): string | null {
   const digits = raw.replace(/^\s*ARN[-\s]?/i, '').trim();
-  return /^\d{6}$/.test(digits) ? `ARN-${digits}` : null;
+  return /^\d{4,6}$/.test(digits) ? `ARN-${digits}` : null;
 }
 
 /** Corporate domains allowed on the employee URL (comma-separated env var). */

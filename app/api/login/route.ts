@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   const id = employee ? normaliseEmployeeEmail(payload.id ?? '') : normaliseArn(payload.id ?? '');
   if (!id) {
     return NextResponse.json(
-      { error: employee ? 'Enter your Helios corporate email address.' : 'Enter a valid 6-digit ARN number.' },
+      { error: employee ? 'Enter your Helios corporate email address.' : 'Enter a valid ARN number (4 to 6 digits).' },
       { status: 400 },
     );
   }
