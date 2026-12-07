@@ -30,18 +30,34 @@ export function saveBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
+/** One attempt: fresh presigned URL, then PUT straight to R2 (45 s limit so a stalled mobile connection fails fast and can retry). */
+async function storeOnce(jpeg: Blob): Promise<boolean> {
+  const r = await fetch('/api/upload-urls', { method: 'POST' });
+  if (!r.ok) return false;
+  const { jpg } = (await r.json()) as { jpg: string };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 45000);
+  try {
+    const put = await fetch(jpg, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg, signal: ctrl.signal });
+    return put.ok;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Stores the finished calendar JPEG in Cloudflare R2 — never the user's original photo.
- * Fixed key per distributor => a repeat overwrites. Returns true only when the file is really saved.
+ * Fixed key per distributor => a repeat overwrites. Tries up to 3 times (new link each time, short pause between)
+ * because mobile connections drop. Returns true only when the file is really saved.
  */
 export async function storeFinalCalendar(jpeg: Blob): Promise<boolean> {
-  try {
-    const r = await fetch('/api/upload-urls', { method: 'POST' });
-    if (!r.ok) return false;
-    const { jpg } = (await r.json()) as { jpg: string };
-    const put = await fetch(jpg, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg });
-    return put.ok;
-  } catch {
-    return false;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      if (await storeOnce(jpeg)) return true;
+    } catch {
+      /* network error or timeout: try again */
+    }
+    if (attempt < 2) await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
   }
+  return false;
 }

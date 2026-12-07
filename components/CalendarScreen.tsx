@@ -26,6 +26,8 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const unsaved = useRef<Blob | null>(null); // finished JPEG that downloaded but didn't reach storage yet
+  const [retrying, setRetrying] = useState(false);
   const [sampleOpen, setSampleOpen] = useState(false);
   const [sampleImg, setSampleImg] = useState<string | null>(null);
   const [sampleIsUser, setSampleIsUser] = useState(false); // the cached preview image shows the user's own photo
@@ -107,6 +109,8 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   function commitPhoto(src: string, img: HTMLImageElement) {
     setCropSource(null);
     imgRef.current = img;
+    unsaved.current = null; // a new photo means a new calendar; drop any unsaved old one
+    setError('');
     setProcessing(true);
     // TODO: background removal / server-side processing goes here.
     timer.current = setTimeout(() => {
@@ -124,7 +128,9 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
       const canvas = await drawCalendar(imgRef.current);
       const jpeg = await canvasToJpeg(canvas);
       saveBlob(jpeg, `helios-calendar-${YEAR}.jpg`);
+      unsaved.current = jpeg;
       if (await storeFinalCalendar(jpeg)) {
+        unsaved.current = null;
         setStored(true);
         setReplaceOk(false); // the next change asks again
         setSuccess(true);
@@ -135,6 +141,25 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
       setError('Something went wrong while creating your calendar. Please try again.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Re-sends the already-made JPEG (no new download) after a failed save. */
+  async function retrySave() {
+    if (!unsaved.current || retrying) return;
+    setRetrying(true);
+    setError('');
+    try {
+      if (await storeFinalCalendar(unsaved.current)) {
+        unsaved.current = null;
+        setStored(true);
+        setReplaceOk(false);
+        setSuccess(true);
+      } else {
+        setError('We still could not save your calendar. Please check your internet connection (Wi-Fi works best) and try again.');
+      }
+    } finally {
+      setRetrying(false);
     }
   }
 
@@ -196,6 +221,11 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
           <p role="alert" className="cp-error">
             {error}
           </p>
+        )}
+        {unsaved.current && (
+          <button className="btn" type="button" disabled={retrying} onClick={retrySave} style={{ marginBottom: 12 }}>
+            {retrying ? 'Saving…' : 'Retry save'}
+          </button>
         )}
 
         <input
