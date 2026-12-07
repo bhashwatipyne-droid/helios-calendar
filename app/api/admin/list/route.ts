@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import { YEAR } from '@/lib/calendar';
-import { PREFIX, parseKey, placeOf } from '@/lib/folders';
+import { PREFIX, PHOTO_PREFIX, parseKey, photoKey, placeOf } from '@/lib/folders';
 import { listAll, r2 } from '@/lib/r2';
 
 export type AdminRow = {
   id: string;
   key: string;
+  photoKey: string; // '' when this distributor's placed photo isn't stored
   rm: string; // '' for old flat files that haven't been filed yet
   city: string;
   pincode: string;
@@ -17,6 +18,7 @@ export type AdminRow = {
 export async function GET() {
   if (!r2()) return NextResponse.json({ error: 'Storage not configured.' }, { status: 503 });
 
+  const photos = new Set((await listAll(PHOTO_PREFIX)).map((o) => o.key));
   const rows: AdminRow[] = [];
   for (const o of await listAll(PREFIX)) {
     const p = parseKey(o.key);
@@ -24,6 +26,7 @@ export async function GET() {
     rows.push({
       id: p.id,
       key: o.key,
+      photoKey: photos.has(photoKey(p.id)) ? photoKey(p.id) : '',
       rm: p.rm,
       city: p.city,
       pincode: p.pincode,

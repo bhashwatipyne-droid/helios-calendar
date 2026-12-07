@@ -6,7 +6,7 @@ import CalendarArt from './CalendarArt';
 import { SuccessModal, SampleModal, ReplaceModal } from './Modals';
 import PhotoCropper, { CROP_RATIO } from './PhotoCropper';
 import { ASSETS, YEAR, drawCalendar, loadImage, preloadCalendarAssets, loadSamplePhoto } from '@/lib/calendar';
-import { canvasToJpeg, saveBlob, storeFinalCalendar } from '@/lib/export';
+import { canvasToJpeg, photoToJpeg, saveBlob, storeFinalCalendar } from '@/lib/export';
 
 type Format = 'jpg';
 const FORMATS: { id: Format; title: string; sub: string }[] = [
@@ -26,7 +26,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
-  const unsaved = useRef<Blob | null>(null); // finished JPEG that downloaded but didn't reach storage yet
+  const unsaved = useRef<{ jpeg: Blob; photo: Blob } | null>(null); // finished files that downloaded but didn't reach storage yet
   const [retrying, setRetrying] = useState(false);
   const [sampleOpen, setSampleOpen] = useState(false);
   const [sampleImg, setSampleImg] = useState<string | null>(null);
@@ -128,8 +128,9 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
       const canvas = await drawCalendar(imgRef.current);
       const jpeg = await canvasToJpeg(canvas);
       saveBlob(jpeg, `helios-calendar-${YEAR}.jpg`);
-      unsaved.current = jpeg;
-      if (await storeFinalCalendar(jpeg)) {
+      const photoJpeg = await photoToJpeg(imgRef.current);
+      unsaved.current = { jpeg, photo: photoJpeg };
+      if (await storeFinalCalendar(jpeg, photoJpeg)) {
         unsaved.current = null;
         setStored(true);
         setReplaceOk(false); // the next change asks again
@@ -150,7 +151,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
     setRetrying(true);
     setError('');
     try {
-      if (await storeFinalCalendar(unsaved.current)) {
+      if (await storeFinalCalendar(unsaved.current.jpeg, unsaved.current.photo)) {
         unsaved.current = null;
         setStored(true);
         setReplaceOk(false);
@@ -241,6 +242,10 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
             handleFile(f);
           }}
         />
+
+        <p style={{ fontSize: 12, opacity: 0.75, margin: '0 0 10px' }}>
+          By downloading, you agree that your photo and calendar are shared with our design team to prepare your printed calendar.
+        </p>
 
         <div className="cp-actions">
           {photo && (

@@ -53,10 +53,10 @@ export default function AdminClient() {
       for (const { key, url } of await sign(keys)) {
         const res = await fetch(url);
         if (!res.ok) throw new Error(key);
-        files[key.replace(`calendars/${year}/`, '')] = new Uint8Array(await res.arrayBuffer()); // keeps the RM/city/pincode folders inside the zip
+        files[key.replace(/^(calendars|photos)\/\d+\//, '')] = new Uint8Array(await res.arrayBuffer()); // keeps the RM/city/pincode folders inside the zip
       }
       const zipped = zipSync(files, { level: 0 }); // JPEGs are already compressed
-      saveBlob(new Blob([zipped as BlobPart], { type: 'application/zip' }), `helios-jpegs-${year}-${label}.zip`);
+      saveBlob(new Blob([zipped as BlobPart], { type: 'application/zip' }), `helios-${label.startsWith('photos') ? '' : 'jpegs-'}${year}-${label}.zip`);
     } catch (e) {
       setMsg(`Download failed${e instanceof Error && e.message !== 'sign' ? ` at ${e.message}` : ''}. Check the bucket's CORS allows GET, then retry.`);
     } finally {
@@ -69,6 +69,9 @@ export default function AdminClient() {
   const needle = q.trim().toLowerCase();
   const shown = inRm.filter((r) => `${r.id} ${r.name} ${r.city} ${r.pincode}`.toLowerCase().includes(needle));
   const batches = Array.from({ length: Math.ceil(inRm.length / BATCH) }, (_, i) => inRm.slice(i * BATCH, (i + 1) * BATCH));
+  const withPhoto = inRm.filter((r) => r.photoKey);
+  const photoBatches = Array.from({ length: Math.ceil(withPhoto.length / BATCH) }, (_, i) => withPhoto.slice(i * BATCH, (i + 1) * BATCH));
+  const rmTag = rmFilter ? rmFilter.replace(/[^A-Za-z0-9]+/g, '-') + '-' : '';
   const totalMb = rows.reduce((s, r) => s + r.size, 0);
 
   const wrap: React.CSSProperties = { maxWidth: 880, margin: '0 auto', padding: '24px 16px', fontFamily: 'Poppins, system-ui, sans-serif' };
@@ -99,7 +102,7 @@ export default function AdminClient() {
       {batches.length === 0 && <p>Nothing stored yet.</p>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         {batches.map((b, i) => {
-          const label = `${rmFilter ? rmFilter.replace(/[^A-Za-z0-9]+/g, '-') + '-' : ''}part${i + 1}of${batches.length}`;
+          const label = `${rmTag}part${i + 1}of${batches.length}`;
           return (
             <button key={label} className="btn" type="button" disabled={!!busy} onClick={() => zipBatch(b.map((r) => r.key), label)}>
               {busy === label ? 'Zipping…' : `JPEGs ${i * BATCH + 1}–${i * BATCH + b.length} (zip)`}
@@ -107,6 +110,22 @@ export default function AdminClient() {
           );
         })}
       </div>
+      {photoBatches.length > 0 && (
+        <>
+          <h2>Photos for the design team</h2>
+          <p style={{ marginTop: 0 }}>{withPhoto.length} of {inRm.length} calendars have a photo stored (the photo as placed in the calendar, cropped 4:3).</p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+            {photoBatches.map((b, i) => {
+              const label = `photos-${rmTag}part${i + 1}of${photoBatches.length}`;
+              return (
+                <button key={label} className="btn" type="button" disabled={!!busy} onClick={() => zipBatch(b.map((r) => r.photoKey), label)}>
+                  {busy === label ? 'Zipping…' : `Photos ${i * BATCH + 1}–${i * BATCH + b.length} (zip)`}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
       {msg && <p role="alert">{msg}</p>}
 
       <h2>All distributors</h2>
@@ -115,7 +134,7 @@ export default function AdminClient() {
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ textAlign: 'left' }}>
-              <th>ARN / employee</th><th>Name</th><th>RM</th><th>City</th><th>Pincode</th><th>Last saved</th><th>JPEG</th>
+              <th>ARN / employee</th><th>Name</th><th>RM</th><th>City</th><th>Pincode</th><th>Last saved</th><th>JPEG</th><th>Photo</th>
             </tr>
           </thead>
           <tbody>
@@ -128,6 +147,7 @@ export default function AdminClient() {
                 <td>{r.pincode || '—'}</td>
                 <td>{r.updated ? new Date(r.updated).toLocaleString('en-IN') : '—'}</td>
                 <td><button type="button" className="linkbtn" onClick={() => single(r.key)}>Open ({mb(r.size)})</button></td>
+                <td>{r.photoKey ? <button type="button" className="linkbtn" onClick={() => single(r.photoKey)}>Open</button> : '—'}</td>
               </tr>
             ))}
           </tbody>
