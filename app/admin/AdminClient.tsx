@@ -45,18 +45,20 @@ export default function AdminClient() {
     window.open(u.url, '_blank');
   }
 
-  async function zipBatch(keys: string[], label: string) {
+  /** Zips the given files. `path` is where each one sits inside the zip: RM / City / Name_ARN.jpg. */
+  async function zipBatch(entries: { key: string; path: string }[], label: string, fileName: string) {
     setBusy(label);
     setMsg('');
     try {
+      const pathOf = new Map(entries.map((e) => [e.key, e.path]));
       const files: Record<string, Uint8Array> = {};
-      for (const { key, url } of await sign(keys)) {
+      for (const { key, url } of await sign(entries.map((e) => e.key))) {
         const res = await fetch(url);
         if (!res.ok) throw new Error(key);
-        files[key.replace(/^(calendars|photos)\/\d+\//, '')] = new Uint8Array(await res.arrayBuffer()); // keeps the RM/city/pincode folders inside the zip
+        files[pathOf.get(key) ?? key] = new Uint8Array(await res.arrayBuffer());
       }
       const zipped = zipSync(files, { level: 0 }); // JPEGs are already compressed
-      saveBlob(new Blob([zipped as BlobPart], { type: 'application/zip' }), `helios-${label.startsWith('photos') ? '' : 'jpegs-'}${year}-${label}.zip`);
+      saveBlob(new Blob([zipped as BlobPart], { type: 'application/zip' }), fileName);
     } catch (e) {
       setMsg(`Download failed${e instanceof Error && e.message !== 'sign' ? ` at ${e.message}` : ''}. Check the bucket's CORS allows GET, then retry.`);
     } finally {
@@ -68,10 +70,11 @@ export default function AdminClient() {
   const inRm = rmFilter ? rows.filter((r) => (r.rm || UNFILED) === rmFilter) : rows;
   const needle = q.trim().toLowerCase();
   const shown = inRm.filter((r) => `${r.id} ${r.name} ${r.city} ${r.pincode}`.toLowerCase().includes(needle));
-  const batches = Array.from({ length: Math.ceil(inRm.length / BATCH) }, (_, i) => inRm.slice(i * BATCH, (i + 1) * BATCH));
-  const withPhoto = inRm.filter((r) => r.photoKey);
-  const photoBatches = Array.from({ length: Math.ceil(withPhoto.length / BATCH) }, (_, i) => withPhoto.slice(i * BATCH, (i + 1) * BATCH));
-  const rmTag = rmFilter ? rmFilter.replace(/[^A-Za-z0-9]+/g, '-') + '-' : '';
+  const slug = (t: string) => t.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const zipPath = (r: AdminRow, key: string) => `${r.rm || UNFILED}/${r.city ? `${r.city}/` : ''}${key.split('/').pop()}`;
+  const byRm = new Map<string, AdminRow[]>();
+  for (const r of rows) byRm.set(r.rm || UNFILED, [...(byRm.get(r.rm || UNFILED) ?? []), r]);
+  const chunks = <T,>(list: T[]) => Array.from({ length: Math.ceil(list.length / BATCH) }, (_, i) => list.slice(i * BATCH, (i + 1) * BATCH));
   const totalMb = rows.reduce((s, r) => s + r.size, 0);
 
   const wrap: React.CSSProperties = { maxWidth: 880, margin: '0 auto', padding: '24px 16px', fontFamily: 'Poppins, system-ui, sans-serif' };
@@ -90,45 +93,62 @@ export default function AdminClient() {
       </p>
 
       <h2>Download for the printer</h2>
+      <p style={{ marginTop: 0 }}>One zip per RM. Inside: RM folder, then city folders, then the files named Name_ARN. RMs with more than {BATCH} files are split into parts.</p>
+      {rows.length === 0 && <p>Nothing stored yet.</p>}
+      {msg && <p role="alert">{msg}</p>}
+      <div style={{ overflowX: 'auto', marginBottom: 16 }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead>
+            <tr style={{ textAlign: 'left' }}>
+              <th>RM</th><th>Calendars</th><th>JPEG zips</th><th>Photos</th><th>Photo zips</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rmList.map((rm) => {
+              const list = byRm.get(rm) ?? [];
+              const withPhoto = list.filter((r) => r.photoKey);
+              const sorted = (l: AdminRow[]) => [...l].sort((a, b) => a.city.localeCompare(b.city) || a.id.localeCompare(b.id));
+              const zipButtons = (kind: 'jpegs' | 'photos', l: AdminRow[]) => {
+                const parts = chunks(sorted(l));
+                if (parts.length === 0) return '—';
+                return (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {parts.map((part, i) => {
+                      const label = `${kind}-${rm}-${i}`;
+                      const name = `helios-${year}-${slug(rm)}${parts.length > 1 ? `-part${i + 1}of${parts.length}` : ''}-${kind}.zip`;
+                      return (
+                        <button key={label} className="btn" type="button" disabled={!!busy} onClick={() => zipBatch(part.map((r) => { const key = kind === 'jpegs' ? r.key : r.photoKey; return { key, path: zipPath(r, key) }; }), label, name)}>
+                          {busy === label ? 'Zipping…' : parts.length > 1 ? `Part ${i + 1} (${part.length})` : `Download (${part.length})`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              };
+              return (
+                <tr key={rm} style={{ borderTop: '1px solid #ddd' }}>
+                  <td>{rm}</td>
+                  <td>{list.length}</td>
+                  <td>{zipButtons('jpegs', list)}</td>
+                  <td>{withPhoto.length}</td>
+                  <td>{zipButtons('photos', withPhoto)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <h2>All distributors</h2>
       <label style={{ display: 'block', marginBottom: 8 }}>
-        RM folder:{' '}
+        RM:{' '}
         <select value={rmFilter} onChange={(e) => setRmFilter(e.target.value)} style={{ padding: 8 }}>
           <option value="">All RMs ({rows.length})</option>
           {rmList.map((rm) => (
-            <option key={rm} value={rm}>{rm} ({rows.filter((r) => (r.rm || UNFILED) === rm).length})</option>
+            <option key={rm} value={rm}>{rm} ({byRm.get(rm)?.length ?? 0})</option>
           ))}
         </select>
       </label>
-      {batches.length === 0 && <p>Nothing stored yet.</p>}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-        {batches.map((b, i) => {
-          const label = `${rmTag}part${i + 1}of${batches.length}`;
-          return (
-            <button key={label} className="btn" type="button" disabled={!!busy} onClick={() => zipBatch(b.map((r) => r.key), label)}>
-              {busy === label ? 'Zipping…' : `JPEGs ${i * BATCH + 1}–${i * BATCH + b.length} (zip)`}
-            </button>
-          );
-        })}
-      </div>
-      {photoBatches.length > 0 && (
-        <>
-          <h2>Photos for the design team</h2>
-          <p style={{ marginTop: 0 }}>{withPhoto.length} of {inRm.length} calendars have a photo stored (the photo as placed in the calendar, cropped 4:3).</p>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-            {photoBatches.map((b, i) => {
-              const label = `photos-${rmTag}part${i + 1}of${photoBatches.length}`;
-              return (
-                <button key={label} className="btn" type="button" disabled={!!busy} onClick={() => zipBatch(b.map((r) => r.photoKey), label)}>
-                  {busy === label ? 'Zipping…' : `Photos ${i * BATCH + 1}–${i * BATCH + b.length} (zip)`}
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
-      {msg && <p role="alert">{msg}</p>}
-
-      <h2>All distributors</h2>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search ARN / name / city / pincode" style={{ padding: 10, width: '100%', maxWidth: 320, marginBottom: 8 }} />
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
