@@ -20,7 +20,8 @@ export type Place = { rm: string; city: string; pincode: string; name: string };
 /** Where this id's calendar is filed. Unknown ARNs go to "Unmapped", employees to "Employees". */
 export function placeOf(id: string): Place | null {
   if (isEmployeeId(id)) return { rm: 'Employees', city: '', pincode: '', name: '' };
-  const hit = ARNS[id];
+  // People sometimes pad a short ARN with zeros (003914 for 3914); the sheet has no leading zeros.
+  const hit = ARNS[id] ?? ARNS[`ARN-${id.slice(4).replace(/^0+/, '')}`];
   if (!hit) return null;
   const [name, rm, city, pincode] = hit;
   return { name, rm, city, pincode };
