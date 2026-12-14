@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { SESSION_COOKIE, normaliseArn, normaliseEmployeeEmail, type LoginKind } from '@/lib/auth';
+import { CLOSED_MESSAGE, mfdLoginClosed } from '@/lib/hours';
 
 async function verifyRecaptcha(token: string | undefined, ip: string | null): Promise<boolean> {
   const secret = process.env.RECAPTCHA_SECRET_KEY;
@@ -25,6 +26,7 @@ export async function POST(req: Request) {
   }
 
   const employee = payload.kind === 'employee';
+  if (!employee && mfdLoginClosed()) return NextResponse.json({ error: CLOSED_MESSAGE, closed: true }, { status: 403 });
   const id = employee ? normaliseEmployeeEmail(payload.id ?? '') : normaliseArn(payload.id ?? '');
   if (!id) {
     return NextResponse.json(

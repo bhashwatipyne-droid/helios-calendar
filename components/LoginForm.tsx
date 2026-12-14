@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import ClosedNotice from './ClosedNotice';
 import Recaptcha from './Recaptcha';
 
 export default function LoginForm({ kind = 'mfd' }: { kind?: 'mfd' | 'employee' }) {
@@ -11,6 +12,7 @@ export default function LoginForm({ kind = 'mfd' }: { kind?: 'mfd' | 'employee' 
   const [captcha, setCaptcha] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [closed, setClosed] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
 
   async function submit(e: FormEvent) {
@@ -24,7 +26,8 @@ export default function LoginForm({ kind = 'mfd' }: { kind?: 'mfd' | 'employee' 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, captcha, kind }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string; closed?: boolean };
+      if (res.status === 403 && data.closed) return setClosed(true); // form closed while the page was open
       if (!res.ok) {
         setError(data.error ?? 'Something went wrong. Please try again.');
         setResetSignal((n) => n + 1);
@@ -38,6 +41,8 @@ export default function LoginForm({ kind = 'mfd' }: { kind?: 'mfd' | 'employee' 
       setBusy(false);
     }
   }
+
+  if (closed) return <ClosedNotice />;
 
   return (
     <form className="lp-card" onSubmit={submit} noValidate>

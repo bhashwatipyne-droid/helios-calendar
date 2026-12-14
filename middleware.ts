@@ -1,8 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { SESSION_COOKIE } from '@/lib/auth';
+import { mfdSessionClosed } from '@/lib/hours';
 
 export function middleware(req: NextRequest) {
-  const loggedIn = !!req.cookies.get(SESSION_COOKIE)?.value;
+  const id = req.cookies.get(SESSION_COOKIE)?.value;
+  const mfdSession = !!id && !id.startsWith('EMP-');
+  const loggedIn = !!id && !(mfdSession && mfdSessionClosed()); // closed ARN sessions count as logged out
   const { pathname } = req.nextUrl;
 
   if (pathname.startsWith('/calendar') && !loggedIn) {
