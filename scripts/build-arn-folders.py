@@ -1,10 +1,12 @@
 """
 Builds lib/data/arn-folders.json from the Helios BDM sheet (ARN -> RM / city / pincode).
 
-Usage:  python3 scripts/build-arn-folders.py path/to/BDM_sheet.xlsx
+Usage:  python3 scripts/build-arn-folders.py path/to/BDM_sheet.xlsx [path/to/address_sheet.xlsx]
+        The optional second sheet (ARN_CODE, ADDRESS1-3 in columns 0, 2, 3, 4) only adds each ARN's address;
+        RM / city / pincode always come from the first sheet so existing folders never move.
 Needs:  pip install openpyxl
 
-Output: { "ARN-024216": [dealerName, rmName, city, pincode], ... }
+Output: { "ARN-24216": [dealerName, rmName, city, pincode, address], ... }
 Keys are the same ids the login produces (ARN- + the digits as in the sheet, 4 to 6 digits, no padding). If an ARN appears twice
 the first row wins. RM/city spellings are tidied (trimmed, case-merged) so one RM = one folder.
 """
@@ -29,6 +31,13 @@ def canon(values, titlecase=False):
 rm_c = canon(r[8] for r in rows)
 city_c = canon((r[3] for r in rows), titlecase=True)
 
+addr = {}
+if len(sys.argv) > 2:
+    for r in openpyxl.load_workbook(sys.argv[2], read_only=True).active.iter_rows(min_row=2, values_only=True):
+        m = re.fullmatch(r'ARN-?(\d+)', clean(r[0]).upper())
+        if m and f'ARN-{m.group(1)}' not in addr:
+            addr[f'ARN-{m.group(1)}'] = ', '.join(p for p in (clean(r[2]), clean(r[3]), clean(r[4])) if p)
+
 out, dupes = {}, 0
 for r in rows:
     arn = clean(r[1]).upper()
@@ -39,7 +48,7 @@ for r in rows:
     if key in out:
         dupes += 1
         continue
-    out[key] = [clean(r[2]), rm_c[clean(r[8]).lower()], city_c[clean(r[3]).lower()], str(r[9] or '').strip()]
+    out[key] = [clean(r[2]), rm_c[clean(r[8]).lower()], city_c[clean(r[3]).lower()], str(r[9] or '').strip(), addr.get(key, '')]
 
 with open('lib/data/arn-folders.json', 'w') as f:
     json.dump(out, f, separators=(',', ':'), ensure_ascii=False)

@@ -69,7 +69,7 @@ export default function AdminClient() {
   const rmList = Array.from(new Set(rows.map((r) => r.rm || UNFILED))).sort((a, b) => (a === UNFILED ? 1 : b === UNFILED ? -1 : a.localeCompare(b)));
   const inRm = rmFilter ? rows.filter((r) => (r.rm || UNFILED) === rmFilter) : rows;
   const needle = q.trim().toLowerCase();
-  const shown = inRm.filter((r) => `${r.id} ${r.name} ${r.city} ${r.pincode}`.toLowerCase().includes(needle));
+  const shown = inRm.filter((r) => `${r.id} ${r.name} ${r.city} ${r.pincode} ${r.address}`.toLowerCase().includes(needle));
   const slug = (t: string) => t.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const zipPath = (r: AdminRow, key: string) => `${r.rm || UNFILED}/${r.city ? `${r.city}/` : ''}${key.split('/').pop()}`;
   const byRm = new Map<string, AdminRow[]>();
@@ -149,12 +149,12 @@ export default function AdminClient() {
           ))}
         </select>
       </label>
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search ARN / name / city / pincode" style={{ padding: 10, width: '100%', maxWidth: 320, marginBottom: 8 }} />
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search ARN / name / city / pincode / address" style={{ padding: 10, width: '100%', maxWidth: 320, marginBottom: 8 }} />
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ textAlign: 'left' }}>
-              <th>ARN / employee</th><th>Name</th><th>RM</th><th>City</th><th>Pincode</th><th>Last saved</th><th>JPEG</th><th>Photo</th>
+              <th>ARN / employee</th><th>Name</th><th>RM</th><th>City</th><th>Pincode</th><th>Address</th><th>Last saved</th><th>JPEG</th><th>Photo</th>
             </tr>
           </thead>
           <tbody>
@@ -165,6 +165,7 @@ export default function AdminClient() {
                 <td>{r.rm || '—'}</td>
                 <td>{r.city || '—'}</td>
                 <td>{r.pincode || '—'}</td>
+                <td>{r.address || '—'}</td>
                 <td>{r.updated ? new Date(r.updated).toLocaleString('en-IN') : '—'}</td>
                 <td><button type="button" className="linkbtn" onClick={() => single(r.key)}>Open ({mb(r.size)})</button></td>
                 <td>{r.photoKey ? <button type="button" className="linkbtn" onClick={() => single(r.photoKey)}>Open</button> : '—'}</td>

@@ -2,8 +2,8 @@ import { YEAR } from '@/lib/calendar';
 import { isEmployeeId } from '@/lib/auth';
 import map from '@/lib/data/arn-folders.json';
 
-/** [dealer name, RM, city, pincode] per ARN id (built from the BDM sheet by scripts/build-arn-folders.py). */
-const ARNS = map as unknown as Record<string, [string, string, string, string]>;
+/** [dealer name, RM, city, pincode, address] per ARN id (built from the BDM sheet by scripts/build-arn-folders.py). */
+const ARNS = map as unknown as Record<string, [string, string, string, string, string?]>;
 
 export const PREFIX = `calendars/${YEAR}/`;
 /** The cropped photo each distributor placed in their calendar (same folders and file name, different root). */
@@ -15,16 +15,16 @@ export function seg(s: string, max = 60): string {
   return v || 'Unknown';
 }
 
-export type Place = { rm: string; city: string; pincode: string; name: string };
+export type Place = { rm: string; city: string; pincode: string; name: string; address: string };
 
 /** Where this id's calendar is filed. Unknown ARNs go to "Unmapped", employees to "Employees". */
 export function placeOf(id: string): Place | null {
-  if (isEmployeeId(id)) return { rm: 'Employees', city: '', pincode: '', name: '' };
+  if (isEmployeeId(id)) return { rm: 'Employees', city: '', pincode: '', name: '', address: '' };
   // People sometimes pad a short ARN with zeros (003914 for 3914); the sheet has no leading zeros.
   const hit = ARNS[id] ?? ARNS[`ARN-${id.slice(4).replace(/^0+/, '')}`];
   if (!hit) return null;
-  const [name, rm, city, pincode] = hit;
-  return { name, rm, city, pincode };
+  const [name, rm, city, pincode, address = ''] = hit;
+  return { name, rm, city, pincode, address };
 }
 
 /**

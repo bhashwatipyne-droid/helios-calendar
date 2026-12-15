@@ -11,6 +11,7 @@ export type AdminRow = {
   city: string;
   pincode: string;
   name: string;
+  address: string;
   updated: string;
   size: number;
 };
@@ -31,6 +32,7 @@ export async function GET() {
       city: p.city,
       pincode: p.pincode,
       name: placeOf(p.id)?.name ?? '',
+      address: placeOf(p.id)?.address ?? '',
       updated: o.lastModified,
       size: o.size,
     });
