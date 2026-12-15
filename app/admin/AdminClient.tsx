@@ -89,7 +89,7 @@ export default function AdminClient() {
   const chunks = <T,>(list: T[]) => Array.from({ length: Math.ceil(list.length / BATCH) }, (_, i) => list.slice(i * BATCH, (i + 1) * BATCH));
   const totalMb = rows.reduce((s, r) => s + r.size, 0);
 
-  const wrap: React.CSSProperties = { maxWidth: 880, margin: '0 auto', padding: '24px 16px', fontFamily: 'Poppins, system-ui, sans-serif' };
+  const wrap: React.CSSProperties = { maxWidth: 1400, margin: '0 auto', padding: '24px 16px', fontFamily: 'Poppins, system-ui, sans-serif' };
 
   if (state === 'loading') return <main style={wrap}>Loading…</main>;
 
@@ -182,7 +182,7 @@ export default function AdminClient() {
                 <td>{r.rm || '—'}</td>
                 <td>{r.city || '—'}</td>
                 <td>{r.pincode || '—'}</td>
-                <td>{r.address || '—'}</td>
+                <td style={{ minWidth: 260 }}>{r.address || '—'}</td>
                 <td>{r.updated ? new Date(r.updated).toLocaleString('en-IN') : '—'}</td>
                 <td><button type="button" className="linkbtn" onClick={() => single(r.key)}>Open ({mb(r.size)})</button></td>
                 <td>{r.photoKey ? <button type="button" className="linkbtn" onClick={() => single(r.photoKey)}>Open</button> : '—'}</td>
