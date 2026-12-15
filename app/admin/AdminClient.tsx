@@ -70,6 +70,18 @@ export default function AdminClient() {
   const inRm = rmFilter ? rows.filter((r) => (r.rm || UNFILED) === rmFilter) : rows;
   const needle = q.trim().toLowerCase();
   const shown = inRm.filter((r) => `${r.id} ${r.name} ${r.city} ${r.pincode} ${r.address}`.toLowerCase().includes(needle));
+  /** Downloads the rows currently shown (after the RM filter and search) as a CSV that opens in Excel. */
+  function exportSheet() {
+    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    const head = ['ARN / employee', 'Dealer name', 'RM', 'City', 'Pincode', 'Address', 'Last saved (IST)', 'Photo stored', 'Calendar size (KB)'];
+    const lines = shown.map((r) => [
+      r.id, r.name, r.rm, r.city, r.pincode, r.address,
+      r.updated ? new Date(r.updated).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) : '',
+      r.photoKey ? 'Yes' : 'No', Math.round(r.size / 1024),
+    ]);
+    const csv = '\uFEFF' + [head, ...lines].map((l) => l.map(esc).join(',')).join('\r\n');
+    saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `helios-${year}-distributors${rmFilter ? `-${slug(rmFilter)}` : ''}-${new Date().toISOString().slice(0, 10)}.csv`);
+  }
   const slug = (t: string) => t.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const zipPath = (r: AdminRow, key: string) => `${r.rm || UNFILED}/${r.city ? `${r.city}/` : ''}${key.split('/').pop()}`;
   const byRm = new Map<string, AdminRow[]>();
@@ -149,7 +161,12 @@ export default function AdminClient() {
           ))}
         </select>
       </label>
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search ARN / name / city / pincode / address" style={{ padding: 10, width: '100%', maxWidth: 320, marginBottom: 8 }} />
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search ARN / name / city / pincode / address" style={{ padding: 10, width: '100%', maxWidth: 320 }} />
+        <button type="button" className="btn" onClick={exportSheet} disabled={!shown.length} title="Download the rows shown below as a spreadsheet (CSV, opens in Excel)">
+          ⬇ Export to Excel ({shown.length})
+        </button>
+      </div>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
