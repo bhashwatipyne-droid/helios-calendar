@@ -17,6 +17,18 @@ export default function AdminClient() {
   const [busy, setBusy] = useState('');
   const [q, setQ] = useState('');
   const [rmFilter, setRmFilter] = useState('');
+  type LogRow = { at: string; id: string; stage: string; detail: string; which: string; kb: number; reasons: string[]; online: boolean; connection: string; ua: string };
+  const [logs, setLogs] = useState<LogRow[] | null>(null);
+  const [logsBusy, setLogsBusy] = useState(false);
+  async function loadLogs() {
+    setLogsBusy(true);
+    try {
+      const r = await fetch('/api/admin/logs');
+      setLogs(r.ok ? ((await r.json()) as { logs: LogRow[] }).logs : []);
+    } finally {
+      setLogsBusy(false);
+    }
+  }
 
   const load = useCallback(async () => {
     const r = await fetch('/api/admin/list');
@@ -191,6 +203,28 @@ export default function AdminClient() {
           </tbody>
         </table>
       </div>
+
+      <h2>Save problems</h2>
+      <p style={{ marginTop: 0 }}>Failed or retried saves and calendar-creation errors reported by people&apos;s phones (newest first). If a phone has no internet at all, its report can&apos;t be sent.</p>
+      <button type="button" className="btn" onClick={loadLogs} disabled={logsBusy}>{logsBusy ? 'Loading…' : logs ? 'Refresh' : 'Show save problems'}</button>
+      {logs && (logs.length === 0 ? <p>No problems reported yet.</p> : (
+        <div style={{ overflowX: 'auto', marginTop: 8 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead><tr style={{ textAlign: 'left' }}><th>When</th><th>ARN / employee</th><th>What</th><th>Details</th><th>Device</th></tr></thead>
+            <tbody>
+              {logs.map((l, i) => (
+                <tr key={i} style={{ borderTop: '1px solid #ddd', verticalAlign: 'top' }}>
+                  <td>{new Date(l.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</td>
+                  <td>{l.id}</td>
+                  <td>{l.stage === 'save-failed' ? 'Save failed' : l.stage === 'save-recovered' ? 'Saved after retry' : l.stage === 'create-failed' ? 'Could not create' : l.stage}</td>
+                  <td>{[l.detail, l.which && `${l.which}${l.kb ? ` ${l.kb} KB` : ''}`, ...l.reasons].filter(Boolean).join(' · ')}</td>
+                  <td style={{ fontSize: 12 }}>{l.online ? '' : 'offline · '}{l.connection ? `${l.connection} · ` : ''}{l.ua}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
     </main>
   );
 }

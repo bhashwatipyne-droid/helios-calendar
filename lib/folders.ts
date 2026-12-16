@@ -7,6 +7,8 @@ const ARNS = map as unknown as Record<string, [string, string, string, string, s
 
 export const PREFIX = `calendars/${YEAR}/`;
 /** The cropped photo each distributor placed in their calendar (same folders and file name, different root). */
+/** Problem reports from the page (save failures etc.), written by /api/log. */
+export const LOG_PREFIX = `logs/${YEAR}/`;
 export const PHOTO_PREFIX = `photos/${YEAR}/`;
 
 /** Safe single path segment: letters, digits, space . _ - only; everything else becomes "-". */

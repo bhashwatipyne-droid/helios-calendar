@@ -6,7 +6,7 @@ import CalendarArt from './CalendarArt';
 import { SuccessModal, SampleModal, ReplaceModal } from './Modals';
 import PhotoCropper, { CROP_RATIO } from './PhotoCropper';
 import { ASSETS, YEAR, drawCalendar, loadImage, preloadCalendarAssets, loadSamplePhoto } from '@/lib/calendar';
-import { canvasToJpeg, photoToJpeg, saveBlob, storeFinalCalendar } from '@/lib/export';
+import { canvasToJpeg, photoToJpeg, reportError, saveBlob, storeFinalCalendar } from '@/lib/export';
 
 type Format = 'jpg';
 const FORMATS: { id: Format; title: string; sub: string }[] = [
@@ -138,7 +138,8 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
       } else {
         setError('Your calendar was downloaded, but we could not save it for printing. Please check your internet connection and click Download again.');
       }
-    } catch {
+    } catch (e) {
+      reportError('create-failed', e instanceof Error ? `${e.name}: ${e.message}` : 'unknown error');
       setError('Something went wrong while creating your calendar. Please try again.');
     } finally {
       setBusy(false);

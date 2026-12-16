@@ -46,30 +46,55 @@ export async function photoToJpeg(img: HTMLImageElement): Promise<Blob> {
   return blob;
 }
 
-/** One attempt: fresh presigned URLs, then PUT straight to R2 (45 s limit so a stalled mobile connection fails fast and can retry). */
-async function putOnce(which: 'jpg' | 'photo', blob: Blob): Promise<boolean> {
+/** Reports a save/creation problem to /api/log (stored in R2 for the admin). Never throws; if the phone is offline the report can't be sent either. */
+export function reportError(stage: string, detail: string, extra: Record<string, unknown> = {}) {
+  try {
+    const body = JSON.stringify({
+      stage,
+      detail,
+      ...extra,
+      online: typeof navigator !== 'undefined' ? navigator.onLine : undefined,
+      connection: (navigator as unknown as { connection?: { effectiveType?: string } }).connection?.effectiveType,
+      ua: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+      page: typeof location !== 'undefined' ? location.pathname : '',
+    });
+    void fetch('/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
+  } catch {
+    /* logging must never break the page */
+  }
+}
+
+/** One attempt: fresh presigned URLs, then PUT straight to R2 (45 s limit so a stalled mobile connection fails fast and can retry). Returns '' on success, else why it failed. */
+async function putOnce(which: 'jpg' | 'photo', blob: Blob): Promise<string> {
   const r = await fetch('/api/upload-urls', { method: 'POST' });
-  if (!r.ok) return false;
+  if (!r.ok) return `upload-urls HTTP ${r.status}`;
   const url = ((await r.json()) as { jpg: string; photo: string })[which];
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 45000);
   try {
     const put = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: blob, signal: ctrl.signal });
-    return put.ok;
+    return put.ok ? '' : `R2 PUT HTTP ${put.status}`;
   } finally {
     clearTimeout(timer);
   }
 }
 
 async function putWithRetry(which: 'jpg' | 'photo', blob: Blob): Promise<boolean> {
+  const reasons: string[] = [];
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      if (await putOnce(which, blob)) return true;
-    } catch {
-      /* network error or timeout: try again */
+      const why = await putOnce(which, blob);
+      if (!why) {
+        if (reasons.length) reportError('save-recovered', `${which} saved on attempt ${attempt + 1}`, { which, kb: Math.round(blob.size / 1024), reasons });
+        return true;
+      }
+      reasons.push(why);
+    } catch (e) {
+      reasons.push(e instanceof Error ? (e.name === 'AbortError' ? 'timeout (45 s)' : `${e.name}: ${e.message}`) : 'network error');
     }
     if (attempt < 2) await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
   }
+  reportError('save-failed', `${which} not saved after 3 attempts`, { which, kb: Math.round(blob.size / 1024), reasons });
   return false;
 }
 
