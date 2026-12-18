@@ -1,5 +1,5 @@
 /** Shown instead of the ARN login once the form has closed (like a closed Google Form). */
-export default function ClosedNotice() {
+export default function ClosedNotice({ employee = false }: { employee?: boolean }) {
   return (
     <div className="lp-card" role="alert">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -9,7 +9,7 @@ export default function ClosedNotice() {
         The Helios 2027 personalised calendar form is no longer accepting responses.
       </p>
       <p style={{ margin: 0, fontSize: 14, opacity: 0.75, lineHeight: 1.5 }}>
-        If you think this is a mistake, please contact your Helios relationship manager.
+        {employee ? 'If you think this is a mistake, please contact the project team.' : 'If you think this is a mistake, please contact your Helios relationship manager.'}
       </p>
     </div>
   );

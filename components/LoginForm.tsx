@@ -42,7 +42,7 @@ export default function LoginForm({ kind = 'mfd' }: { kind?: 'mfd' | 'employee' 
     }
   }
 
-  if (closed) return <ClosedNotice />;
+  if (closed) return <ClosedNotice employee={kind === 'employee'} />;
 
   return (
     <form className="lp-card" onSubmit={submit} noValidate>

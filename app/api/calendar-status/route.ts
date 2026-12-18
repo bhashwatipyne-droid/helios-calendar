@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
-import { SESSION_COOKIE, isEmployeeId } from '@/lib/auth';
-import { CLOSED_MESSAGE, mfdSessionClosed } from '@/lib/hours';
+import { SESSION_COOKIE } from '@/lib/auth';
+import { CLOSED_MESSAGE, sessionClosedFor } from '@/lib/hours';
 import { calendarKey, legacyKey } from '@/lib/folders';
 import { r2 } from '@/lib/r2';
 
@@ -9,7 +9,7 @@ import { r2 } from '@/lib/r2';
 export async function GET() {
   const id = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!id) return NextResponse.json({ error: 'Not logged in.' }, { status: 401 });
-  if (!isEmployeeId(id) && mfdSessionClosed()) return NextResponse.json({ error: CLOSED_MESSAGE, closed: true }, { status: 403 });
+  if (sessionClosedFor(id)) return NextResponse.json({ error: CLOSED_MESSAGE, closed: true }, { status: 403 });
   const c = r2();
   if (!c) return NextResponse.json({ stored: false });
   try {
