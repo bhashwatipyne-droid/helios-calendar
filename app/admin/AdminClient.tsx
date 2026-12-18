@@ -17,6 +17,7 @@ export default function AdminClient() {
   const [busy, setBusy] = useState('');
   const [q, setQ] = useState('');
   const [rmFilter, setRmFilter] = useState('');
+  const [photoFilter, setPhotoFilter] = useState<'' | 'with' | 'without'>('');
   type LogRow = { at: string; id: string; stage: string; detail: string; which: string; kb: number; reasons: string[]; online: boolean; connection: string; ua: string };
   const [logs, setLogs] = useState<LogRow[] | null>(null);
   const [logsBusy, setLogsBusy] = useState(false);
@@ -81,7 +82,8 @@ export default function AdminClient() {
   const rmList = Array.from(new Set(rows.map((r) => r.rm || UNFILED))).sort((a, b) => (a === UNFILED ? 1 : b === UNFILED ? -1 : a.localeCompare(b)));
   const inRm = rmFilter ? rows.filter((r) => (r.rm || UNFILED) === rmFilter) : rows;
   const needle = q.trim().toLowerCase();
-  const shown = inRm.filter((r) => `${r.id} ${r.name} ${r.city} ${r.pincode} ${r.address}`.toLowerCase().includes(needle));
+  const shown = inRm.filter((r) => (photoFilter === 'with' ? !!r.photoKey : photoFilter === 'without' ? !r.photoKey : true) && `${r.id} ${r.name} ${r.city} ${r.pincode} ${r.address}`.toLowerCase().includes(needle));
+  const noPhotoCount = inRm.filter((r) => !r.photoKey).length;
   /** Downloads the rows currently shown (after the RM filter and search) as a CSV that opens in Excel. */
   function exportSheet() {
     const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
@@ -92,7 +94,7 @@ export default function AdminClient() {
       r.photoKey ? 'Yes' : 'No', Math.round(r.size / 1024),
     ]);
     const csv = '\uFEFF' + [head, ...lines].map((l) => l.map(esc).join(',')).join('\r\n');
-    saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `helios-${year}-distributors${rmFilter ? `-${slug(rmFilter)}` : ''}-${new Date().toISOString().slice(0, 10)}.csv`);
+    saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `helios-${year}-distributors${rmFilter ? `-${slug(rmFilter)}` : ''}${photoFilter === 'without' ? '-no-photo' : photoFilter === 'with' ? '-with-photo' : ''}-${new Date().toISOString().slice(0, 10)}.csv`);
   }
   const slug = (t: string) => t.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const zipPath = (r: AdminRow, key: string) => `${r.rm || UNFILED}/${r.city ? `${r.city}/` : ''}${key.split('/').pop()}`;
@@ -173,6 +175,14 @@ export default function AdminClient() {
           ))}
         </select>
       </label>
+      <label style={{ display: 'block', marginBottom: 8 }}>
+        Photo:{' '}
+        <select value={photoFilter} onChange={(e) => setPhotoFilter(e.target.value as '' | 'with' | 'without')} style={{ padding: 8 }}>
+          <option value="">All</option>
+          <option value="with">With photo</option>
+          <option value="without">Without photo ({noPhotoCount})</option>
+        </select>
+      </label>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 8 }}>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search ARN / name / city / pincode / address" style={{ padding: 10, width: '100%', maxWidth: 320 }} />
         <button type="button" className="btn" onClick={exportSheet} disabled={!shown.length} title="Download the rows shown below as a spreadsheet (CSV, opens in Excel)">
@@ -197,7 +207,7 @@ export default function AdminClient() {
                 <td style={{ minWidth: 260 }}>{r.address || '—'}</td>
                 <td>{r.updated ? new Date(r.updated).toLocaleString('en-IN') : '—'}</td>
                 <td><button type="button" className="linkbtn" onClick={() => single(r.key)}>Open ({mb(r.size)})</button></td>
-                <td>{r.photoKey ? <button type="button" className="linkbtn" onClick={() => single(r.photoKey)}>Open</button> : '—'}</td>
+                <td>{r.photoKey ? <button type="button" className="linkbtn" onClick={() => single(r.photoKey)}>Open</button> : <span style={{ color: '#b45309', fontWeight: 600 }}>Missing</span>}</td>
               </tr>
             ))}
           </tbody>
