@@ -189,6 +189,34 @@ export default function AdminClient() {
           ⬇ Export to Excel ({shown.length})
         </button>
       </div>
+
+      {(() => {
+        // Zips of exactly the rows shown above (follows the RM, photo and search filters). Parts of {BATCH} files keep each zip small enough for a browser.
+        const tag = `${photoFilter === 'without' ? 'no-photo' : photoFilter === 'with' ? 'with-photo' : 'all'}${rmFilter ? `-${slug(rmFilter)}` : ''}`;
+        const order = [...shown].sort((x, y) => (x.rm || UNFILED).localeCompare(y.rm || UNFILED) || x.city.localeCompare(y.city) || x.id.localeCompare(y.id));
+        const group = (kind: 'calendars' | 'photos') => {
+          const list = kind === 'calendars' ? order : order.filter((r) => r.photoKey);
+          const parts = chunks(list);
+          if (!parts.length) return null;
+          return (
+            <div style={{ marginBottom: 8 }}>
+              <strong>{kind === 'calendars' ? 'Calendar JPEGs' : 'Placed photos'} ({list.length}):</strong>{' '}
+              <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', verticalAlign: 'middle' }}>
+                {parts.map((part, i) => {
+                  const label = `shown-${kind}-${i}`;
+                  const name = `helios-${year}-${tag}-${kind}${parts.length > 1 ? `-part${i + 1}of${parts.length}` : ''}.zip`;
+                  return (
+                    <button key={label} className="btn" type="button" disabled={!!busy} onClick={() => zipBatch(part.map((r) => { const key = kind === 'calendars' ? r.key : r.photoKey; return { key, path: zipPath(r, key) }; }), label, name)}>
+                      {busy === label ? 'Zipping…' : parts.length > 1 ? `Part ${i + 1} (${part.length})` : `Download (${part.length})`}
+                    </button>
+                  );
+                })}
+              </span>
+            </div>
+          );
+        };
+        return shown.length ? <div style={{ margin: '8px 0 12px' }}>{group('calendars')}{group('photos')}</div> : null;
+      })()}
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
