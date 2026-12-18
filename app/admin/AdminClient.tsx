@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { zipSync } from 'fflate';
 import { saveBlob } from '@/lib/export';
+import { HOLE, PAGE_H, PAGE_W } from '@/lib/calendar';
 import type { AdminRow } from '../api/admin/list/route';
 
 const BATCH = 50;
@@ -79,6 +80,56 @@ export default function AdminClient() {
     }
   }
 
+  /**
+   * Older entries have no separate photo file, so cut the photo out of the saved calendar: the photo slot of the calendar, trimmed a few px
+   * so the rounded frame corners don't show. Each zip also holds _photo-tracking.csv saying which file belongs to which distributor.
+   */
+  async function cutPhotos(part: AdminRow[], label: string, fileName: string) {
+    setBusy(label);
+    setMsg('');
+    const INSET = 6;
+    const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    try {
+      const urls = new Map((await sign(part.map((r) => r.key))).map((u) => [u.key, u.url]));
+      const files: Record<string, Uint8Array> = {};
+      const sheet: string[][] = [['Photo file (in this zip)', 'ARN / employee', 'Dealer name', 'RM', 'City', 'Pincode', 'Address', 'Calendar saved (IST)', 'Cut from calendar file', 'Status']];
+      const base = (r: AdminRow) => r.key.split('/').pop() ?? r.id;
+      const one = async (r: AdminRow) => {
+        const row = [zipPath(r, r.key), r.id, r.name, r.rm, r.city, r.pincode, r.address, r.updated ? new Date(r.updated).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) : '', base(r)];
+        try {
+          const res = await fetch(urls.get(r.key) ?? '');
+          if (!res.ok) throw new Error(`download ${res.status}`);
+          const bmp = await createImageBitmap(await res.blob());
+          if (bmp.width !== PAGE_W || bmp.height !== PAGE_H) {
+            const dims = `${bmp.width}x${bmp.height}`;
+            bmp.close();
+            sheet.push([...row, `Skipped: calendar is ${dims}, an older layout, needs a manual crop`]);
+            return;
+          }
+          const c = document.createElement('canvas');
+          c.width = HOLE.w - 2 * INSET;
+          c.height = HOLE.h - 2 * INSET;
+          c.getContext('2d')?.drawImage(bmp, HOLE.x + INSET, HOLE.y + INSET, c.width, c.height, 0, 0, c.width, c.height);
+          bmp.close();
+          const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.95));
+          if (!blob) throw new Error('encode');
+          files[zipPath(r, r.key)] = new Uint8Array(await blob.arrayBuffer());
+          sheet.push([...row, 'Cut']);
+        } catch (e) {
+          sheet.push([...row, `Failed: ${e instanceof Error ? e.message : 'error'}`]);
+        }
+      };
+      for (let i = 0; i < part.length; i += 4) await Promise.all(part.slice(i, i + 4).map(one)); // a few at a time keeps phones and laptops comfortable
+      sheet.sort((a, b) => a[0].localeCompare(b[0]));
+      files['_photo-tracking.csv'] = new TextEncoder().encode('\uFEFF' + sheet.map((l) => l.map(cell).join(',')).join('\r\n'));
+      saveBlob(new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: 'application/zip' }), fileName);
+    } catch (e) {
+      setMsg(`Could not cut the photos${e instanceof Error ? ` (${e.message})` : ''}. Please retry.`);
+    } finally {
+      setBusy('');
+    }
+  }
+
   const rmList = Array.from(new Set(rows.map((r) => r.rm || UNFILED))).sort((a, b) => (a === UNFILED ? 1 : b === UNFILED ? -1 : a.localeCompare(b)));
   const inRm = rmFilter ? rows.filter((r) => (r.rm || UNFILED) === rmFilter) : rows;
   const needle = q.trim().toLowerCase();
@@ -87,11 +138,12 @@ export default function AdminClient() {
   /** Downloads the rows currently shown (after the RM filter and search) as a CSV that opens in Excel. */
   function exportSheet() {
     const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
-    const head = ['ARN / employee', 'Dealer name', 'RM', 'City', 'Pincode', 'Address', 'Last saved (IST)', 'Photo stored', 'Calendar size (KB)'];
+    const head = ['ARN / employee', 'Dealer name', 'RM', 'City', 'Pincode', 'Address', 'Last saved (IST)', 'Photo stored', 'Calendar size (KB)', 'Photo file (name in the zips)', 'Photo source'];
     const lines = shown.map((r) => [
       r.id, r.name, r.rm, r.city, r.pincode, r.address,
       r.updated ? new Date(r.updated).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) : '',
       r.photoKey ? 'Yes' : 'No', Math.round(r.size / 1024),
+      zipPath(r, r.photoKey || r.key), r.photoKey ? 'Stored photo' : 'Cut from calendar',
     ]);
     const csv = '\uFEFF' + [head, ...lines].map((l) => l.map(esc).join(',')).join('\r\n');
     saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `helios-${year}-distributors${rmFilter ? `-${slug(rmFilter)}` : ''}${photoFilter === 'without' ? '-no-photo' : photoFilter === 'with' ? '-with-photo' : ''}-${new Date().toISOString().slice(0, 10)}.csv`);
@@ -194,19 +246,19 @@ export default function AdminClient() {
         // Zips of exactly the rows shown above (follows the RM, photo and search filters). Parts of {BATCH} files keep each zip small enough for a browser.
         const tag = `${photoFilter === 'without' ? 'no-photo' : photoFilter === 'with' ? 'with-photo' : 'all'}${rmFilter ? `-${slug(rmFilter)}` : ''}`;
         const order = [...shown].sort((x, y) => (x.rm || UNFILED).localeCompare(y.rm || UNFILED) || x.city.localeCompare(y.city) || x.id.localeCompare(y.id));
-        const group = (kind: 'calendars' | 'photos') => {
-          const list = kind === 'calendars' ? order : order.filter((r) => r.photoKey);
+        const group = (kind: 'calendars' | 'photos' | 'cutouts') => {
+          const list = kind === 'calendars' ? order : kind === 'photos' ? order.filter((r) => r.photoKey) : order.filter((r) => !r.photoKey);
           const parts = chunks(list);
           if (!parts.length) return null;
           return (
             <div style={{ marginBottom: 8 }}>
-              <strong>{kind === 'calendars' ? 'Calendar JPEGs' : 'Placed photos'} ({list.length}):</strong>{' '}
+              <strong>{kind === 'calendars' ? 'Calendar JPEGs' : kind === 'photos' ? 'Placed photos' : 'Photos cut out of the calendars (no photo file stored) + tracking sheet'} ({list.length}):</strong>{' '}
               <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', verticalAlign: 'middle' }}>
                 {parts.map((part, i) => {
                   const label = `shown-${kind}-${i}`;
                   const name = `helios-${year}-${tag}-${kind}${parts.length > 1 ? `-part${i + 1}of${parts.length}` : ''}.zip`;
                   return (
-                    <button key={label} className="btn" type="button" disabled={!!busy} onClick={() => zipBatch(part.map((r) => { const key = kind === 'calendars' ? r.key : r.photoKey; return { key, path: zipPath(r, key) }; }), label, name)}>
+                    <button key={label} className="btn" type="button" disabled={!!busy} onClick={() => (kind === 'cutouts' ? cutPhotos(part, label, name) : zipBatch(part.map((r) => { const key = kind === 'calendars' ? r.key : r.photoKey; return { key, path: zipPath(r, key) }; }), label, name))}>
                       {busy === label ? 'Zipping…' : parts.length > 1 ? `Part ${i + 1} (${part.length})` : `Download (${part.length})`}
                     </button>
                   );
@@ -215,7 +267,7 @@ export default function AdminClient() {
             </div>
           );
         };
-        return shown.length ? <div style={{ margin: '8px 0 12px' }}>{group('calendars')}{group('photos')}</div> : null;
+        return shown.length ? <div style={{ margin: '8px 0 12px' }}>{group('calendars')}{group('photos')}{group('cutouts')}</div> : null;
       })()}
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
