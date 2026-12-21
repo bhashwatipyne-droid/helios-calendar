@@ -41,6 +41,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   const [replaceOk, setReplaceOk] = useState(false); // user has agreed to replace the saved calendar
   const needsConfirm = stored && !replaceOk;
   const [checking, setChecking] = useState(false); // asking the server again, just before saving
+  const working = busy || retrying || checking; // the photo must not change while its calendar is being made or saved
   const fileInput = useRef<HTMLInputElement>(null);
   const splitRef = useRef<HTMLDivElement>(null);
 
@@ -59,6 +60,15 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
       else setTimeout(warm, 800);
     });
     return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    // A finished calendar that isn't stored yet is lost if the page closes, so the browser asks first.
+    const onLeave = (e: BeforeUnloadEvent) => {
+      if (unsaved.current) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', onLeave);
+    return () => window.removeEventListener('beforeunload', onLeave);
   }, []);
 
   useEffect(() => () => {
@@ -87,7 +97,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   }
 
   function handleFile(f: File | undefined) {
-    if (!f || processing || reading) return; // a new photo replaces the current one
+    if (!f || processing || reading || working) return; // a new photo replaces the current one
     if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return setError('Please choose a JPG, PNG or WebP photo.');
     if (f.size > MAX_PHOTO_MB * 1024 * 1024) return setError(`That photo is over ${MAX_PHOTO_MB} MB. Please choose a smaller one.`);
     // An object URL points at the file on the device, so a big photo isn't copied into memory as text first.
@@ -224,7 +234,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
           <img src="/logo.png" alt="Helios Mutual Fund" />
           <div className="cp-user">
             <span>{userLabel}</span>
-            <button type="button" className="linkbtn" onClick={logout}>
+            <button type="button" className="linkbtn" onClick={logout} disabled={working}>
               Log out
             </button>
           </div>
@@ -238,7 +248,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
         </div>
 
         <div className="cp-card">
-          <CalendarArt photo={photo} processing={processing || reading} onFile={handleFile} locked={needsConfirm} onBlocked={() => setConfirmFor('pick')} />
+          <CalendarArt photo={photo} processing={processing || reading} onFile={handleFile} locked={needsConfirm || working} onBlocked={() => !working && setConfirmFor('pick')} />
         </div>
 
         {error && (
@@ -281,12 +291,12 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
 
         <div className="cp-actions">
           {photo && (
-            <button className="btn ghost" type="button" onClick={pickAnotherPhoto} disabled={busy || processing}>
+            <button className="btn ghost" type="button" onClick={pickAnotherPhoto} disabled={working || processing || reading}>
               Change photo
             </button>
           )}
           <div className="split" ref={splitRef}>
-            <button className="btn" type="button" style={FORMATS.length === 1 ? { borderRadius: 10 } : undefined} disabled={!photo || busy || processing || checking} onClick={() => requestSave('download')}>
+            <button className="btn" type="button" style={FORMATS.length === 1 ? { borderRadius: 10 } : undefined} disabled={!photo || working || processing || reading} onClick={() => requestSave('download')}>
               {saving ? 'Saving…' : busy || checking ? 'Preparing…' : 'Download JPEG'}
             </button>
             {FORMATS.length > 1 && (
@@ -296,7 +306,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
               aria-label="Choose file type"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              disabled={!photo || busy || processing}
+              disabled={!photo || working || processing || reading}
               onClick={() => setMenuOpen((o) => !o)}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

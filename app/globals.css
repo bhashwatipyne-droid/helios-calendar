@@ -66,6 +66,7 @@ a:hover { color: #9A4212; }
 .cp-title h1 { margin: 0; font-weight: 400; font-size: clamp(26px, 4vw, 36px); }
 .linkbtn { border: 0; background: none; padding: 8px 0; min-height: 44px; font: 700 15px Lato, sans-serif; color: #C4561A; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .linkbtn:hover { color: #9A4212; }
+.linkbtn:disabled { opacity: .5; cursor: default; }
 .cp-card { padding: clamp(6px, 1.2vw, 12px); background: #fff; border: 1px solid #DDD8CF; border-radius: 6px; box-shadow: 0 12px 32px -18px rgba(40,30,20,.35); }
 .cp-error { margin: 0; font-size: 15px; color: #B03223; text-align: center; }
 .cp-dl { width: 100%; max-width: 480px; align-self: center; }
