@@ -190,6 +190,26 @@ async function putWithRetry(which: 'jpg' | 'photo', blob: Blob, onSent: (share: 
 }
 
 /**
+ * Asks the server to write this save into the database table. The calendar is already safe in storage, so the user
+ * never waits for this or sees it fail; a failure is reported, and "Sync to database" in /admin fills the gap.
+ */
+async function recordSave() {
+  let why = '';
+  for (const wait of [0, 2000, 10000]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    try {
+      const res = await fetch('/api/saved', { method: 'POST', keepalive: true }); // keepalive: still sent if the page closes now
+      if (res.ok) return;
+      why = `saved HTTP ${res.status}`;
+      if (res.status < 500) break;
+    } catch (e) {
+      why = e instanceof Error ? `${e.name}: ${e.message}` : 'network error';
+    }
+  }
+  reportError('db-not-updated', why);
+}
+
+/**
  * Stores the finished calendar JPEG and the cropped photo placed in it (for the design team) in Cloudflare R2.
  * Fixed keys per distributor => a repeat overwrites. Each file is tried up to 6 times because mobile connections drop.
  * Returns 'saved' only when BOTH files are really saved, else why not. `onProgress` gets the share uploaded so far, 0 to 1.
@@ -202,5 +222,8 @@ export async function storeFinalCalendar(jpeg: Blob, photo: Blob, onProgress: (s
   };
   const results = await Promise.all([putWithRetry('jpg', jpeg, track('jpg')), putWithRetry('photo', photo, track('photo'))]);
   const order: SaveResult[] = ['signed-out', 'closed', 'offline', 'failed']; // the most useful thing to tell the user
-  return order.find((r) => results.includes(r)) ?? 'saved';
+  const problem = order.find((r) => results.includes(r));
+  if (problem) return problem;
+  void recordSave();
+  return 'saved';
 }

@@ -10,6 +10,8 @@ let plan: Record<'jpg' | 'photo', Net[]>;
 let slow: { chunks: number; gapMs: number };
 let tries: Record<'jpg' | 'photo', number>;
 let stored: Set<string>;
+let recordCalls: number; // how often the database was asked to record the save
+let recordReplies: (number | 'drop')[];
 let shares: number[]; // everything the progress bar was told
 let reports: { stage: string; which: string }[];
 const JPG = new Blob([new Uint8Array(4000)]);
@@ -45,6 +47,13 @@ beforeEach(() => {
   vi.stubGlobal('document', { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} });
   vi.stubGlobal('fetch', async (url: string, init: { body?: string }) => {
     if (url === '/api/log') { reports.push(JSON.parse(init.body!)); return new Response('{}'); }
+    if (url === '/api/saved') {
+      recordCalls++;
+      expect([...stored].sort()).toEqual(['jpg', 'photo']); // never before both files are stored
+      const r = recordReplies.shift() ?? 200;
+      if (r === 'drop') throw new TypeError('Load failed');
+      return new Response('{}', { status: r });
+    }
     // Both files ask for URLs; each file's own next step decides the answer it gets.
     const which = urlCalls.shift()!;
     const what = plan[which][tries[which]++] ?? 'drop';
@@ -57,7 +66,9 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 /** One file at a time is scripted; the other always succeeds at once. */
-async function run(which: 'jpg' | 'photo', steps: Net[], speed = { chunks: 1, gapMs: 100 }) {
+async function run(which: 'jpg' | 'photo', steps: Net[], speed = { chunks: 1, gapMs: 100 }, database: (number | 'drop')[] = []) {
+  recordCalls = 0;
+  recordReplies = [...database];
   const other = which === 'jpg' ? 'photo' : 'jpg';
   plan = { jpg: ['ok'], photo: ['ok'], [which]: steps } as typeof plan;
   tries = { jpg: 0, photo: 0 };
@@ -84,6 +95,7 @@ it('says "saved" exactly when both files really reached storage, whatever the ne
     // The bar stays within 0 to 100%, and reaches 100% only when everything is saved.
     expect(shares.every((s) => s >= 0 && s <= 1)).toBe(true);
     expect(shares.includes(1)).toBe(r.saved);
+    expect(recordCalls).toBe(r.saved ? 1 : 0);
     // Every failure is reported, and nothing is reported as failed when it was saved.
     expect(reports.some((x) => x.stage === 'save-failed')).toBe(!r.saved);
   }), { numRuns: 400 });
@@ -101,4 +113,15 @@ it('tells the user the real reason: logged out or form closed is never blamed on
     vi.stubGlobal('fetch', async () => new Response('{}', { status }));
     expect(await storeFinalCalendar(JPG, PHOTO)).toBe(expected);
   }
+});
+
+it('a database problem never turns a saved calendar into a failure, and is reported if it lasts', async () => {
+  const reply = fc.constantFrom<number | 'drop'>(200, 500, 503, 'drop');
+  await fc.assert(fc.asyncProperty(fc.array(reply, { minLength: 3, maxLength: 3 }), async (database) => {
+    const r = await run('jpg', ['ok'], undefined, database);
+    expect(r.saved).toBe(true);
+    const ok = database.indexOf(200);
+    expect(recordCalls).toBe(ok < 0 ? 3 : ok + 1);
+    expect(reports.some((x) => x.stage === 'db-not-updated')).toBe(ok < 0);
+  }), { numRuns: 100 });
 });
