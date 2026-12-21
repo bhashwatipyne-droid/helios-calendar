@@ -77,7 +77,7 @@ class PermanentError extends Error {}
  * data moves, so a slow connection can finish. It also allows for the file size: Safari reports megabytes as sent
  * when they are only queued, so silence can mean "still sending". Returns '' on success, else why it failed.
  */
-function putFile(url: string, blob: Blob): Promise<string> {
+function putFile(url: string, blob: Blob, onSent: (share: number) => void): Promise<string> {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
     const limit = STALL_MS + blob.size / MIN_BYTES_PER_MS;
@@ -93,7 +93,10 @@ function putFile(url: string, blob: Blob): Promise<string> {
         xhr.abort();
       }, limit);
     };
-    xhr.upload.onprogress = alive;
+    xhr.upload.onprogress = (e) => {
+      alive();
+      if (e.total > 0) onSent(0.95 * (e.loaded / e.total)); // the last 5% is the server's OK
+    };
     xhr.upload.onload = alive; // everything sent; now waiting for the reply
     xhr.onload = () => done(xhr.status >= 200 && xhr.status < 300 ? '' : `R2 PUT HTTP ${xhr.status}`);
     xhr.onerror = () => done('network error');
@@ -106,7 +109,7 @@ function putFile(url: string, blob: Blob): Promise<string> {
 }
 
 /** One attempt: fresh presigned URLs, then PUT straight to R2. Returns '' on success, else why it failed. */
-async function putOnce(which: 'jpg' | 'photo', blob: Blob): Promise<string> {
+async function putOnce(which: 'jpg' | 'photo', blob: Blob, onSent: (share: number) => void): Promise<string> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), STALL_MS);
   let url: string;
@@ -118,7 +121,7 @@ async function putOnce(which: 'jpg' | 'photo', blob: Blob): Promise<string> {
   } finally {
     clearTimeout(timer);
   }
-  return putFile(url, blob);
+  return putFile(url, blob, onSent);
 }
 
 /** Waits `ms`, then until the page is on screen: phones cut the network of a page in the background (e.g. while the user looks at the download). */
@@ -135,7 +138,7 @@ async function waitToRetry(ms: number) {
   });
 }
 
-async function putWithRetry(which: 'jpg' | 'photo', blob: Blob): Promise<boolean> {
+async function putWithRetry(which: 'jpg' | 'photo', blob: Blob, onSent: (share: number) => void): Promise<boolean> {
   const reasons: string[] = [];
   const started = Date.now();
   for (let attempt = 0; attempt <= RETRY_WAITS_MS.length; attempt++) {
@@ -144,8 +147,10 @@ async function putWithRetry(which: 'jpg' | 'photo', blob: Blob): Promise<boolean
       await waitToRetry(RETRY_WAITS_MS[attempt - 1]);
     }
     try {
-      const why = await putOnce(which, blob);
+      onSent(0); // each attempt starts over
+      const why = await putOnce(which, blob, onSent);
       if (!why) {
+        onSent(1);
         if (reasons.length) reportError('save-recovered', `${which} saved on attempt ${attempt + 1}`, { which, kb: Math.round(blob.size / 1024), reasons });
         return true;
       }
@@ -162,9 +167,14 @@ async function putWithRetry(which: 'jpg' | 'photo', blob: Blob): Promise<boolean
 /**
  * Stores the finished calendar JPEG and the cropped photo placed in it (for the design team) in Cloudflare R2.
  * Fixed keys per distributor => a repeat overwrites. Each file is tried up to 6 times because mobile connections drop.
- * Returns true only when BOTH files are really saved.
+ * Returns true only when BOTH files are really saved. `onProgress` gets the share uploaded so far, 0 to 1.
  */
-export async function storeFinalCalendar(jpeg: Blob, photo: Blob): Promise<boolean> {
-  const [a, b] = await Promise.all([putWithRetry('jpg', jpeg), putWithRetry('photo', photo)]);
+export async function storeFinalCalendar(jpeg: Blob, photo: Blob, onProgress: (share: number) => void = () => {}): Promise<boolean> {
+  const sent = { jpg: 0, photo: 0 };
+  const track = (which: 'jpg' | 'photo') => (share: number) => {
+    sent[which] = share;
+    onProgress((sent.jpg * jpeg.size + sent.photo * photo.size) / (jpeg.size + photo.size));
+  };
+  const [a, b] = await Promise.all([putWithRetry('jpg', jpeg, track('jpg')), putWithRetry('photo', photo, track('photo'))]);
   return a && b;
 }

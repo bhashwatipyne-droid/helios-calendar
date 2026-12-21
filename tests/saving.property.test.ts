@@ -10,13 +10,14 @@ let plan: Record<'jpg' | 'photo', Net[]>;
 let slow: { chunks: number; gapMs: number };
 let tries: Record<'jpg' | 'photo', number>;
 let stored: Set<string>;
+let shares: number[]; // everything the progress bar was told
 let reports: { stage: string; which: string }[];
 const JPG = new Blob([new Uint8Array(4000)]);
 const PHOTO = new Blob([new Uint8Array(300)]);
 let urlCalls: ('jpg' | 'photo')[];
 
 class FakeXhr {
-  upload: { onprogress?: () => void; onload?: () => void } = {};
+  upload: { onprogress?: (e: { loaded: number; total: number }) => void; onload?: () => void } = {};
   onload?: () => void; onerror?: () => void; onabort?: () => void;
   status = 0;
   private url = '';
@@ -28,7 +29,7 @@ class FakeXhr {
     const [which, what] = this.url.split(':') as ['jpg' | 'photo', Net];
     if (what === 'hang') return;
     if (what === 'drop') { setTimeout(() => this.onerror?.(), 10); return; }
-    for (let i = 1; i <= slow.chunks; i++) setTimeout(() => !this.dead && this.upload.onprogress?.(), i * slow.gapMs);
+    for (let i = 1; i <= slow.chunks; i++) setTimeout(() => !this.dead && this.upload.onprogress?.({ loaded: i, total: slow.chunks }), i * slow.gapMs);
     setTimeout(() => {
       if (this.dead) return;
       this.status = what === 'ok' ? 200 : 503;
@@ -62,9 +63,10 @@ async function run(which: 'jpg' | 'photo', steps: Net[], speed = { chunks: 1, ga
   tries = { jpg: 0, photo: 0 };
   stored = new Set();
   reports = [];
+  shares = [];
   slow = speed;
   urlCalls = ['jpg', 'photo', ...Array<'jpg' | 'photo'>(10).fill(which)];
-  const result = storeFinalCalendar(JPG, PHOTO);
+  const result = storeFinalCalendar(JPG, PHOTO, (s) => shares.push(s));
   await vi.advanceTimersByTimeAsync(60 * 60_000);
   expect(tries[other]).toBe(1);
   return { saved: await result, tries: tries[which] };
@@ -79,6 +81,9 @@ it('says "saved" exactly when both files really reached storage, whatever the ne
     const stop = steps.findIndex((s) => s === 'ok' || s === 'logged-out');
     expect(r.tries).toBe(stop === -1 ? 6 : stop + 1);
     expect(r.saved).toBe(steps[stop] === 'ok');
+    // The bar stays within 0 to 100%, and reaches 100% only when everything is saved.
+    expect(shares.every((s) => s >= 0 && s <= 1)).toBe(true);
+    expect(shares.includes(1)).toBe(r.saved);
     // Every failure is reported, and nothing is reported as failed when it was saved.
     expect(reports.some((x) => x.stage === 'save-failed')).toBe(!r.saved);
   }), { numRuns: 400 });

@@ -146,3 +146,13 @@ a:hover { color: #9A4212; }
 .crop-actions .btn { flex: 1 1 180px; }
 .btn.ghost { background: #fff; color: var(--ink); border: 1px solid #CFC6B5; }
 .btn.ghost:hover { background: #F7F3E8; }
+
+/* Upload progress while the finished calendar is saved */
+.cp-saving { margin: 0 0 12px; }
+.cp-saving p { margin: 0 0 6px; }
+.cp-bar { display: flex; align-items: center; gap: 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cp-bar span { min-width: 4ch; text-align: right; }
+.cp-bar progress { flex: 1; min-width: 0; height: 8px; appearance: none; -webkit-appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: #E7E2D6; }
+.cp-bar progress::-webkit-progress-bar { background: #E7E2D6; }
+.cp-bar progress::-webkit-progress-value { background: var(--orange); transition: width .2s linear; }
+.cp-bar progress::-moz-progress-bar { background: var(--orange); }

@@ -22,8 +22,10 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
+  const [reading, setReading] = useState(false); // opening the picked file; a big photo takes a moment
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false); // downloaded; now uploading to storage
+  const [progress, setProgress] = useState(0); // share of that upload done, 0 to 1
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const unsaved = useRef<{ jpeg: Blob; photo: Blob } | null>(null); // finished files that downloaded but didn't reach storage yet
@@ -87,13 +89,17 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   }
 
   function handleFile(f: File | undefined) {
-    if (!f || processing) return; // a new photo replaces the current one
+    if (!f || processing || reading) return; // a new photo replaces the current one
     if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return setError('Please choose a JPG, PNG or WebP photo.');
     if (f.size > MAX_PHOTO_MB * 1024 * 1024) return setError(`That photo is over ${MAX_PHOTO_MB} MB. Please choose a smaller one.`);
     // An object URL points at the file on the device, so a big photo isn't copied into memory as text first.
     const src = URL.createObjectURL(f);
+    setError('');
+    setReading(true);
     void (async () => {
       const img = await loadImage(src);
+      await img?.decode().catch(() => {}); // do the slow part while the spinner shows, not when the crop box opens
+      setReading(false);
       if (!img) {
         URL.revokeObjectURL(src);
         return setError('We could not read that photo. It may be too large for this device. Please try another one.');
@@ -132,8 +138,9 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
       saveBlob(jpeg, `helios-calendar-${YEAR}.jpg`);
       const photoJpeg = await photoToJpeg(imgRef.current);
       unsaved.current = { jpeg, photo: photoJpeg };
+      setProgress(0);
       setSaving(true);
-      if (await storeFinalCalendar(jpeg, photoJpeg)) {
+      if (await storeFinalCalendar(jpeg, photoJpeg, setProgress)) {
         unsaved.current = null;
         setStored(true);
         setReplaceOk(false); // the next change asks again
@@ -153,10 +160,11 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   /** Re-sends the already-made JPEG (no new download) after a failed save. */
   async function retrySave() {
     if (!unsaved.current || retrying) return;
+    setProgress(0);
     setRetrying(true);
     setError('');
     try {
-      if (await storeFinalCalendar(unsaved.current.jpeg, unsaved.current.photo)) {
+      if (await storeFinalCalendar(unsaved.current.jpeg, unsaved.current.photo, setProgress)) {
         unsaved.current = null;
         setStored(true);
         setReplaceOk(false);
@@ -220,7 +228,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
         </div>
 
         <div className="cp-card">
-          <CalendarArt photo={photo} processing={processing} onFile={handleFile} locked={needsConfirm} onBlocked={() => setConfirmFor('pick')} />
+          <CalendarArt photo={photo} processing={processing || reading} onFile={handleFile} locked={needsConfirm} onBlocked={() => setConfirmFor('pick')} />
         </div>
 
         {error && (
@@ -229,9 +237,13 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
           </p>
         )}
         {(saving || retrying) && (
-          <p role="status" style={{ margin: '0 0 12px' }}>
-            Saving your calendar for printing. Please keep this page open; on a slow connection this can take a few minutes.
-          </p>
+          <div className="cp-saving">
+            <p role="status">Saving your calendar for printing. Please keep this page open; on a slow connection this can take a few minutes.</p>
+            <div className="cp-bar">
+              <progress max={1} value={progress} aria-label="Saving progress" />
+              <span aria-hidden="true">{Math.round(progress * 100)}%</span>
+            </div>
+          </div>
         )}
         {unsaved.current && !saving && (
           <button className="btn" type="button" disabled={retrying} onClick={retrySave} style={{ marginBottom: 12 }}>
