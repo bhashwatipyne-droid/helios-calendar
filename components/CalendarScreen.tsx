@@ -13,7 +13,6 @@ const FORMATS: { id: Format; title: string; sub: string }[] = [
   { id: 'jpg', title: 'JPEG image', sub: 'High-resolution, 2101 × 2701 px — print quality' },
 ];
 
-const MAX_BYTES = 15 * 1024 * 1024;
 const PROCESSING_MS = 500;
 const ASPECT_TOLERANCE = 0.02; // photos within 2% of 4:3 skip the crop step
 
@@ -90,12 +89,14 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   function handleFile(f: File | undefined) {
     if (!f || processing) return; // a new photo replaces the current one
     if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return setError('Please choose a JPG, PNG or WebP photo.');
-    if (f.size > MAX_BYTES) return setError('That photo is over 15 MB. Please choose a smaller one.');
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const src = reader.result as string;
+    // An object URL points at the file on the device, so a big photo isn't copied into memory as text first.
+    const src = URL.createObjectURL(f);
+    void (async () => {
       const img = await loadImage(src);
-      if (!img) return setError('We could not read that photo. Please try another one.');
+      if (!img) {
+        URL.revokeObjectURL(src);
+        return setError('We could not read that photo. It may be too large for this device. Please try another one.');
+      }
       setError('');
       const ratio = img.naturalWidth / img.naturalHeight;
       if (Math.abs(ratio - CROP_RATIO) / CROP_RATIO > ASPECT_TOLERANCE) {
@@ -103,8 +104,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
       } else {
         commitPhoto(src, img);
       }
-    };
-    reader.readAsDataURL(f);
+    })();
   }
 
   function commitPhoto(src: string, img: HTMLImageElement) {
