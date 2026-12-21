@@ -1,7 +1,7 @@
 'use client';
 
 import type { ChangeEvent, MouseEvent } from 'react';
-import { ASSETS, HOLE, PAGE_H, PAGE_W, PHOTO_UNDERLAP, TRIM, pctX, pctY } from '@/lib/calendar';
+import { ASSETS, HOLE, MAX_PHOTO_MB, PAGE_H, PAGE_W, PHOTO_UNDERLAP, TRIM, pctX, pctY } from '@/lib/calendar';
 
 type Props = {
   photo: string | null;
@@ -42,6 +42,8 @@ export default function CalendarArt({ photo, processing, onFile, locked = false,
                 Photo of 4:3 (landscape) aspect ratio is
                 <br />
                 recommended for best results
+                <br />
+                JPG, PNG or WebP, up to {MAX_PHOTO_MB} MB
               </span>
               <input
                 className="sr-only"

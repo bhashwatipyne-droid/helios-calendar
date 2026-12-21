@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import CalendarArt from './CalendarArt';
 import { SuccessModal, SampleModal, ReplaceModal } from './Modals';
 import PhotoCropper, { CROP_RATIO } from './PhotoCropper';
-import { ASSETS, YEAR, drawCalendar, loadImage, preloadCalendarAssets, loadSamplePhoto } from '@/lib/calendar';
+import { ASSETS, MAX_PHOTO_MB, YEAR, drawCalendar, loadImage, preloadCalendarAssets, loadSamplePhoto } from '@/lib/calendar';
 import { canvasToJpeg, photoToJpeg, reportError, saveBlob, storeFinalCalendar } from '@/lib/export';
 
 type Format = 'jpg';
@@ -89,6 +89,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   function handleFile(f: File | undefined) {
     if (!f || processing) return; // a new photo replaces the current one
     if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return setError('Please choose a JPG, PNG or WebP photo.');
+    if (f.size > MAX_PHOTO_MB * 1024 * 1024) return setError(`That photo is over ${MAX_PHOTO_MB} MB. Please choose a smaller one.`);
     // An object URL points at the file on the device, so a big photo isn't copied into memory as text first.
     const src = URL.createObjectURL(f);
     void (async () => {

@@ -6,6 +6,8 @@
 // There is no bleed in the design file.
 
 export const YEAR = 2027;
+/** Largest photo file we accept; the biggest size tested in Chrome and Safari. Shown on the upload area. */
+export const MAX_PHOTO_MB = 150;
 export const PAGE_W = 2101;
 export const PAGE_H = 2701;
 
