@@ -22,6 +22,7 @@ export default function AdminClient() {
   type LogRow = { at: string; id: string; stage: string; detail: string; which: string; kb: number; reasons: string[]; online: boolean; connection: string; ua: string };
   const [logs, setLogs] = useState<LogRow[] | null>(null);
   const [logsBusy, setLogsBusy] = useState(false);
+  const [dbMsg, setDbMsg] = useState('');
   async function loadLogs() {
     setLogsBusy(true);
     try {
@@ -293,6 +294,13 @@ export default function AdminClient() {
           </tbody>
         </table>
       </div>
+
+      <h2>Database</h2>
+      <p style={{ marginTop: 0 }}>Copies every entry (same columns as the Excel) into the Cloudflare D1 database. Safe to run again; it updates rows that changed.</p>
+      <button type="button" className="btn" disabled={dbMsg === 'Syncing…'} onClick={async () => {
+        setDbMsg('Syncing…');
+        try { const r = await fetch('/api/admin/sync-db', { method: 'POST' }); const j = await r.json(); setDbMsg(r.ok ? `Done: ${j.synced} entries in the database.` : `Failed: ${j.error}`); } catch (e) { setDbMsg(`Failed: ${e}`); }
+      }}>Sync to database</button> {dbMsg && <span>{dbMsg}</span>}
 
       <h2>Save problems</h2>
       <p style={{ marginTop: 0 }}>Failed or retried saves and calendar-creation errors reported by people&apos;s phones (newest first). If a phone has no internet at all, its report can&apos;t be sent.</p>
