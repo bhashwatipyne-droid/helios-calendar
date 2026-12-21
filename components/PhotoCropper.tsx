@@ -16,6 +16,38 @@ type Props = {
 };
 
 /**
+ * Covers the output with a blurred copy of the photo. Blurs by shrinking the photo to a few pixels and enlarging it
+ * in steps, because Safari ignores canvas `filter: blur()` and would show a sharp second copy instead.
+ */
+function drawBlurredFill(x: CanvasRenderingContext2D, image: HTMLImageElement) {
+  const steps = [310, 78, 26, 52, 104, 208, 416]; // widths: down in stages (no speckle), then up in stages (no blocks)
+  let src: CanvasImageSource = image;
+  let sw = image.naturalWidth;
+  let sh = image.naturalHeight;
+  // First pass cover-fits the photo into 4:3; the later ones just resize.
+  const s = Math.max(OUT_W / sw, OUT_H / sh);
+  let sx = (sw - OUT_W / s) / 2;
+  let sy = (sh - OUT_H / s) / 2;
+  sw = OUT_W / s;
+  sh = OUT_H / s;
+  for (const w of steps) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = Math.round(w / CROP_RATIO);
+    const cx = c.getContext('2d');
+    if (!cx) return;
+    cx.imageSmoothingQuality = 'high';
+    cx.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    src = c;
+    sx = sy = 0;
+    sw = c.width;
+    sh = c.height;
+  }
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(src, 0, 0, sw, sh, 0, 0, OUT_W, OUT_H);
+}
+
+/**
  * 4:3 crop / resize step.
  * zoom = 1  -> the photo fills the 4:3 frame (largest 4:3 area of the photo)
  * zoom < 1  -> zoomed out so more of the photo fits; empty space is filled with a blurred copy
@@ -94,11 +126,7 @@ export default function PhotoCropper({ image, onCancel, onApply }: Props) {
 
     // Blurred fill for any empty space when zoomed out
     if (cropW > iw || cropH > ih) {
-      const s = Math.max(OUT_W / iw, OUT_H / ih);
-      x.save();
-      x.filter = 'blur(24px) brightness(1.05)';
-      x.drawImage(image, (OUT_W - iw * s) / 2 - 30, (OUT_H - ih * s) / 2 - 30, iw * s + 60, ih * s + 60);
-      x.restore();
+      drawBlurredFill(x, image);
     }
 
     const k = OUT_W / cropW;
