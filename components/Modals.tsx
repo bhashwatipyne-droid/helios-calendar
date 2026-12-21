@@ -48,18 +48,18 @@ export function ReplaceModal({ onCancel, onConfirm }: { onCancel: () => void; on
     <div className="overlay" onClick={onCancel}>
       <div className="dialog ok" role="dialog" aria-modal="true" aria-labelledby="replace-title" onClick={(e) => e.stopPropagation()}>
         <CloseButton onClose={onCancel} />
-        <h2 id="replace-title">Replace your saved calendar?</h2>
+        <h2 id="replace-title">Calendar already saved</h2>
         <p>
-          You already have a calendar saved for printing.
+          We have already stored your response.
           <br />
-          If you replace it, only this new one will be printed.
+          If you create it again, your previous response will not be printed as a calendar — only the latest one will be.
         </p>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 12, width: '100%' }}>
           <button type="button" className="btn ghost" onClick={onCancel}>
             Keep saved calendar
           </button>
           <button type="button" className="btn" onClick={onConfirm}>
-            Replace it
+            Create again
           </button>
         </div>
       </div>

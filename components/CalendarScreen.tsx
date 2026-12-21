@@ -45,9 +45,8 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   const [format, setFormat] = useState<Format>('jpg');
   const [menuOpen, setMenuOpen] = useState(false);
   const [stored, setStored] = useState(false); // this ARN/mobile already has a calendar saved
-  const [confirmFor, setConfirmFor] = useState<null | 'download' | 'retry'>(null); // the 'replace your saved calendar?' question, and what to do after it
+  const [confirmFor, setConfirmFor] = useState<null | 'pick' | 'download' | 'retry'>(null); // the 'already saved' warning, and what to do after it
   const [replaceOk, setReplaceOk] = useState(false); // user has agreed to replace the saved calendar
-  const [photoSaved, setPhotoSaved] = useState(false); // the calendar on screen is the one in storage
   const needsConfirm = stored && !replaceOk;
   const [checking, setChecking] = useState(false); // asking the server again, just before saving
   const working = busy || retrying || checking; // the photo must not change while its calendar is being made or saved
@@ -105,6 +104,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
 
   function pickAnotherPhoto() {
     setSuccess(false);
+    if (needsConfirm) return setConfirmFor('pick'); // warn BEFORE they choose a new photo
     fileInput.current?.click();
   }
 
@@ -139,7 +139,6 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
     imgRef.current = img;
     unsaved.current = null; // a new photo means a new calendar; drop any unsaved old one
     setError('');
-    setPhotoSaved(false);
     setProcessing(true);
     // TODO: background removal / server-side processing goes here.
     timer.current = setTimeout(() => {
@@ -152,7 +151,6 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
     if (result === 'saved') {
       unsaved.current = null;
       setStored(true);
-      setPhotoSaved(true);
       setReplaceOk(false); // the next change asks again
       setSuccess(true);
       return;
@@ -170,7 +168,6 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
       const canvas = await drawCalendar(imgRef.current);
       const jpeg = await canvasToJpeg(canvas);
       saveBlob(jpeg, `helios-calendar-${YEAR}.jpg`);
-      if (photoSaved) return; // same calendar as the stored one: just another copy for the user
       const photoJpeg = await photoToJpeg(imgRef.current);
       unsaved.current = { jpeg, photo: photoJpeg };
       setProgress(0);
@@ -198,10 +195,9 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
     }
   }
 
-  /** A first calendar saves straight away; a different one asks first, because this is the moment it replaces the saved one. */
+  /** First calendar saves straight away; a second one asks first, because it replaces the saved one. */
   async function requestSave(kind: 'download' | 'retry') {
     if (checking) return;
-    if (kind === 'download' && photoSaved) return void download();
     if (needsConfirm) return setConfirmFor(kind);
     if (!replaceOk) {
       // Ask again now: the first check may have failed, or a calendar was saved from another device since.
@@ -261,18 +257,8 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
           </button>
         </div>
 
-        {stored && !working && !error && (
-          <p role="status" className="cp-note">
-            {!photo
-              ? 'Your calendar is already saved for printing. You don’t need to do anything. To change it, upload a new photo.'
-              : photoSaved
-                ? 'This calendar is saved for printing.'
-                : 'This new calendar is not saved yet. Your earlier one will be printed unless you press Download.'}
-          </p>
-        )}
-
         <div className="cp-card">
-          <CalendarArt photo={photo} processing={processing || reading} onFile={handleFile} locked={working} />
+          <CalendarArt photo={photo} processing={processing || reading} onFile={handleFile} locked={needsConfirm || working} onBlocked={() => !working && setConfirmFor('pick')} />
         </div>
 
         {error && (
@@ -378,7 +364,8 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
             const next = confirmFor;
             setConfirmFor(null);
             setReplaceOk(true);
-            void (next === 'retry' ? retrySave() : download());
+            if (next === 'pick') fileInput.current?.click();
+            else void (next === 'retry' ? retrySave() : download());
           }}
         />
       )}

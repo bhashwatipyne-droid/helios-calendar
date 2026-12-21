@@ -157,6 +157,3 @@ a:hover { color: #9A4212; }
 .cp-bar progress::-webkit-progress-bar { background: #E7E2D6; }
 .cp-bar progress::-webkit-progress-value { background: var(--orange); transition: width .2s linear; }
 .cp-bar progress::-moz-progress-bar { background: var(--orange); }
-
-/* Says whether the calendar on screen is the one that will be printed */
-.cp-note { margin: 0; padding: 10px 14px; border-radius: 10px; background: #E9F0E6; color: #234A2C; font-size: 15px; line-height: 1.45; }
