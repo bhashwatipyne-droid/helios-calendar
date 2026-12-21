@@ -20,14 +20,15 @@ async function verifyRecaptcha(token: string | undefined, ip: string | null): Pr
 export async function POST(req: Request) {
   let payload: { id?: string; captcha?: string; kind?: LoginKind } = {};
   try {
-    payload = await req.json();
+    payload = (await req.json()) ?? {};
   } catch {
     return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
   }
 
   const employee = payload.kind === 'employee';
   if (employee ? employeeLoginClosed() : mfdLoginClosed()) return NextResponse.json({ error: CLOSED_MESSAGE, closed: true }, { status: 403 });
-  const id = employee ? normaliseEmployeeEmail(payload.id ?? '') : normaliseArn(payload.id ?? '');
+  const typed = typeof payload.id === 'string' ? payload.id : '';
+  const id = employee ? normaliseEmployeeEmail(typed) : normaliseArn(typed);
   if (!id) {
     return NextResponse.json(
       { error: employee ? 'Enter your Helios corporate email address.' : 'Enter a valid ARN number (4 to 6 digits).' },

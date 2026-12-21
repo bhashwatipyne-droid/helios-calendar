@@ -20,7 +20,7 @@ export function employeeDomains(): string[] {
 export function normaliseEmployeeEmail(raw: string): string | null {
   const v = raw.trim().toLowerCase();
   const m = v.match(/^([a-z0-9][a-z0-9._+-]{0,63})@([a-z0-9.-]+\.[a-z]{2,})$/);
-  if (!m || !employeeDomains().includes(m[2])) return null;
+  if (!m || m[1].includes('..') || !employeeDomains().includes(m[2])) return null; // ".." isn't valid in an email, and storage keys refuse it
   return `EMP-${m[1]}_at_${m[2]}`;
 }
 
@@ -29,7 +29,13 @@ export const STORED_ID_RE = /^(ARN-\d{3,7}|EMP-[a-z0-9._+-]+_at_[a-z0-9.-]+|[6-9
 
 export const isEmployeeId = (id: string) => id.startsWith('EMP-');
 
+/** EMP-<name>_at_<domain> back to the email. The name itself may contain "_at_", a domain can't, so split at the last one. */
+export function employeeEmail(id: string): string {
+  const at = id.lastIndexOf('_at_');
+  return `${id.slice(4, at)}@${id.slice(at + 4)}`;
+}
+
 export function displayLabel(id: string): string {
-  if (isEmployeeId(id)) return id.slice(4).replace('_at_', '@');
+  if (isEmployeeId(id)) return employeeEmail(id);
   return /^\d{10}$/.test(id) ? `+91 ••••••${id.slice(-4)}` : id;
 }

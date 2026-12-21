@@ -4,7 +4,7 @@ import { presign } from '@/lib/r2';
 
 /** Presigned GET URLs (1 hour) for the given storage keys. Body: { keys: string[] } */
 export async function POST(req: Request) {
-  const { keys } = (await req.json().catch(() => ({}))) as { keys?: string[] };
+  const { keys } = ((await req.json().catch(() => null)) ?? {}) as { keys?: string[] };
   if (!Array.isArray(keys) || keys.length > 100 || !keys.every((k) => typeof k === 'string')) {
     return NextResponse.json({ error: 'Bad request' }, { status: 400 });
   }

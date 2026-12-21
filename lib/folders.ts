@@ -49,7 +49,7 @@ export const legacyKey = (id: string) => `${PREFIX}${id}.jpg`;
 
 /** Keys the admin may ask to download: under this year's prefix, plain safe segments, .jpg only. */
 export function isAllowedKey(key: string): boolean {
-  return (key.startsWith(PREFIX) || key.startsWith(PHOTO_PREFIX)) && key.endsWith('.jpg') && key.length < 300 && !key.includes('..') && /^[A-Za-z0-9 ._/-]+$/.test(key) && !key.includes('//');
+  return (key.startsWith(PREFIX) || key.startsWith(PHOTO_PREFIX)) && key.endsWith('.jpg') && key.length < 300 && !key.includes('..') && /^[A-Za-z0-9 ._+/-]+$/.test(key) && !key.includes('//');
 }
 
 export type ParsedKey = { rm: string; city: string; pincode: string; file: string; id: string; legacy: boolean };
@@ -63,5 +63,6 @@ export function parseKey(key: string, prefix: string = PREFIX): ParsedKey | null
   const id = stem.match(/(ARN-\d{3,8}|EMP-[a-z0-9._+-]+_at_[a-z0-9.-]+|[6-9]\d{9})$/)?.[1];
   if (!id) return null;
   if (parts.length === 1) return { rm: '', city: '', pincode: '', file, id, legacy: true };
-  return { rm: parts[0] ?? '', city: parts[1] ?? '', pincode: parts[2] ?? '', file, id, legacy: false };
+  const [rm, city = '', pincode = ''] = parts.slice(0, -1); // Unmapped/ and Employees/ have no city or pincode folder
+  return { rm, city, pincode, file, id, legacy: false };
 }

@@ -4,7 +4,7 @@ import { SESSION_COOKIE } from '@/lib/auth';
 import { LOG_PREFIX } from '@/lib/folders';
 import { r2 } from '@/lib/r2';
 
-const clip = (v: unknown, n = 300) => String(v ?? '').slice(0, n);
+const clip = (v: unknown, n = 300) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '').slice(0, n);
 
 /** The page reports a save/creation problem here; we add the logged-in id and time and store it in R2. */
 export async function POST(req: Request) {
@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   try {
     const text = await req.text();
     if (text.length > 4000) return NextResponse.json({ ok: false }, { status: 413 });
-    b = JSON.parse(text) as Record<string, unknown>;
+    b = (JSON.parse(text) ?? {}) as Record<string, unknown>;
   } catch {
     return NextResponse.json({ ok: false }, { status: 400 });
   }
@@ -26,7 +26,7 @@ export async function POST(req: Request) {
     stage: clip(b.stage, 40),
     detail: clip(b.detail),
     which: clip(b.which, 10),
-    kb: Number(b.kb) || 0,
+    kb: typeof b.kb === 'number' ? b.kb : 0,
     reasons: Array.isArray(b.reasons) ? b.reasons.slice(0, 6).map((r) => clip(r, 120)) : [],
     online: b.online === false ? false : true,
     connection: clip(b.connection, 12),

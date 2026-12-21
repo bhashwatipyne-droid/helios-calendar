@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { employeeEmail } from '@/lib/auth';
 import { d1Batch, d1Configured } from '@/lib/d1';
 import { GET as list } from '../list/route';
 import type { AdminRow } from '../list/route';
@@ -38,7 +39,7 @@ export async function POST() {
     const emp = r.id.startsWith('EMP-');
     return {
       sql: upsert,
-      params: [emp ? r.id.slice(4).replace('_at_', '@') : r.id, r.name, r.rm || (emp ? 'Employees' : ''), r.city, r.pincode, r.address, ist(r.updated), r.photoKey ? 'Yes' : 'No', Math.round(r.size / 1024), note(r), r.key],
+      params: [emp ? employeeEmail(r.id) : r.id, r.name, r.rm || (emp ? 'Employees' : ''), r.city, r.pincode, r.address, ist(r.updated), r.photoKey ? 'Yes' : 'No', Math.round(r.size / 1024), note(r), r.key],
     };
   });
   try {
