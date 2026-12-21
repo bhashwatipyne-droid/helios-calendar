@@ -6,7 +6,7 @@ import CalendarArt from './CalendarArt';
 import { SuccessModal, SampleModal, ReplaceModal } from './Modals';
 import PhotoCropper, { CROP_RATIO } from './PhotoCropper';
 import { ASSETS, MAX_PHOTO_MB, YEAR, drawCalendar, loadImage, preloadCalendarAssets, loadSamplePhoto } from '@/lib/calendar';
-import { canvasToJpeg, photoToJpeg, reportError, saveBlob, storeFinalCalendar } from '@/lib/export';
+import { canvasToJpeg, checkStored, photoToJpeg, reportError, saveBlob, storeFinalCalendar } from '@/lib/export';
 
 type Format = 'jpg';
 const FORMATS: { id: Format; title: string; sub: string }[] = [
@@ -37,17 +37,15 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   const [format, setFormat] = useState<Format>('jpg');
   const [menuOpen, setMenuOpen] = useState(false);
   const [stored, setStored] = useState(false); // this ARN/mobile already has a calendar saved
-  const [confirmFor, setConfirmFor] = useState<null | 'pick' | 'download'>(null); // the 'already saved' warning, and what to do after it
+  const [confirmFor, setConfirmFor] = useState<null | 'pick' | 'download' | 'retry'>(null); // the 'already saved' warning, and what to do after it
   const [replaceOk, setReplaceOk] = useState(false); // user has agreed to replace the saved calendar
   const needsConfirm = stored && !replaceOk;
+  const [checking, setChecking] = useState(false); // asking the server again, just before saving
   const fileInput = useRef<HTMLInputElement>(null);
   const splitRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    fetch('/api/calendar-status')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { stored?: boolean } | null) => d?.stored && setStored(true))
-      .catch(() => {});
+    void checkStored([1000, 3000, 6000]).then((s) => s && setStored(true));
   }, []);
 
   useEffect(() => {
@@ -178,9 +176,21 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   }
 
   /** First calendar saves straight away; a second one asks first, because it replaces the saved one. */
-  function requestDownload() {
-    if (needsConfirm) setConfirmFor('download'); // safety net if the check finished late
-    else void download();
+  async function requestSave(kind: 'download' | 'retry') {
+    if (checking) return;
+    if (needsConfirm) return setConfirmFor(kind);
+    if (!replaceOk) {
+      // Ask again now: the first check may have failed, or a calendar was saved from another device since.
+      setChecking(true);
+      const s = await checkStored();
+      setChecking(false);
+      if (s) {
+        setStored(true);
+        return setConfirmFor(kind);
+      }
+      if (s === false) setReplaceOk(true); // nothing to replace, so a retry of this one needn't ask
+    }
+    void (kind === 'download' ? download() : retrySave());
   }
 
   async function openSample() {
@@ -246,7 +256,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
           </div>
         )}
         {unsaved.current && !saving && (
-          <button className="btn" type="button" disabled={retrying} onClick={retrySave} style={{ marginBottom: 12 }}>
+          <button className="btn" type="button" disabled={retrying || checking} onClick={() => requestSave('retry')} style={{ marginBottom: 12 }}>
             {retrying ? 'Saving…' : 'Retry save'}
           </button>
         )}
@@ -276,8 +286,8 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
             </button>
           )}
           <div className="split" ref={splitRef}>
-            <button className="btn" type="button" style={FORMATS.length === 1 ? { borderRadius: 10 } : undefined} disabled={!photo || busy || processing} onClick={requestDownload}>
-              {saving ? 'Saving…' : busy ? 'Preparing…' : 'Download JPEG'}
+            <button className="btn" type="button" style={FORMATS.length === 1 ? { borderRadius: 10 } : undefined} disabled={!photo || busy || processing || checking} onClick={() => requestSave('download')}>
+              {saving ? 'Saving…' : busy || checking ? 'Preparing…' : 'Download JPEG'}
             </button>
             {FORMATS.length > 1 && (
             <button
@@ -335,7 +345,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
             setConfirmFor(null);
             setReplaceOk(true);
             if (next === 'pick') fileInput.current?.click();
-            else void download();
+            else void (next === 'retry' ? retrySave() : download());
           }}
         />
       )}

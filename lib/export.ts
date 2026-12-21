@@ -124,6 +124,21 @@ async function putOnce(which: 'jpg' | 'photo', blob: Blob, onSent: (share: numbe
   return putFile(url, blob, onSent);
 }
 
+/** Has this person already got a calendar saved? null = could not find out. */
+export async function checkStored(waitsMs: number[] = []): Promise<boolean | null> {
+  for (let i = 0; ; i++) {
+    try {
+      const res = await fetch('/api/calendar-status', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+      if (res.ok) return (await res.json()).stored === true;
+      if (res.status < 500) return null; // logged out or closed: asking again won't help
+    } catch {
+      // offline or too slow: try again below
+    }
+    if (i >= waitsMs.length) return null;
+    await new Promise((r) => setTimeout(r, waitsMs[i]));
+  }
+}
+
 /** Waits `ms`, then until the page is on screen: phones cut the network of a page in the background (e.g. while the user looks at the download). */
 async function waitToRetry(ms: number) {
   await new Promise((r) => setTimeout(r, ms));

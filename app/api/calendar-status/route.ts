@@ -16,9 +16,11 @@ export async function GET() {
     for (const key of [calendarKey(id), legacyKey(id)]) {
       const res = await c.aws.fetch(`${c.base}/${key.split('/').map(encodeURIComponent).join('/')}`, { method: 'HEAD' });
       if (res.ok) return NextResponse.json({ stored: true });
+      if (res.status !== 404) throw new Error(`R2 HEAD ${res.status}`); // not an answer, so don't say "nothing saved"
     }
     return NextResponse.json({ stored: false });
-  } catch {
-    return NextResponse.json({ stored: false });
+  } catch (e) {
+    console.error(e);
+    return NextResponse.json({ error: 'Could not check.' }, { status: 503 });
   }
 }
