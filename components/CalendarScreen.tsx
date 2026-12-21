@@ -6,7 +6,7 @@ import CalendarArt from './CalendarArt';
 import { SuccessModal, SampleModal, ReplaceModal } from './Modals';
 import PhotoCropper, { CROP_RATIO } from './PhotoCropper';
 import { ASSETS, MAX_PHOTO_MB, YEAR, drawCalendar, loadImage, preloadCalendarAssets, loadSamplePhoto } from '@/lib/calendar';
-import { canvasToJpeg, checkStored, photoToJpeg, reportError, saveBlob, storeFinalCalendar } from '@/lib/export';
+import { canvasToJpeg, checkStored, photoToJpeg, reportError, saveBlob, storeFinalCalendar, type SaveResult } from '@/lib/export';
 
 type Format = 'jpg';
 const FORMATS: { id: Format; title: string; sub: string }[] = [
@@ -15,6 +15,13 @@ const FORMATS: { id: Format; title: string; sub: string }[] = [
 
 const PROCESSING_MS = 500;
 const ASPECT_TOLERANCE = 0.02; // photos within 2% of 4:3 skip the crop step
+
+const NOT_SAVED: Record<Exclude<SaveResult, 'saved'>, string> = {
+  'signed-out': 'Your calendar was downloaded, but not saved for printing, because you have been logged out. Please log in and create it again.',
+  closed: 'Your calendar was downloaded, but not saved for printing, because the form has closed.',
+  offline: 'Your calendar was downloaded, but not saved for printing, because you are offline. Connect to the internet, then press Retry save.',
+  failed: 'Your calendar was downloaded, but not saved for printing. Please check your internet connection (Wi-Fi works best), then press Retry save.',
+};
 
 export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLabel: string; loginPath?: string }) {
   const router = useRouter();
@@ -27,6 +34,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   const [saving, setSaving] = useState(false); // downloaded; now uploading to storage
   const [progress, setProgress] = useState(0); // share of that upload done, 0 to 1
   const [error, setError] = useState('');
+  const errorRef = useRef<HTMLParagraphElement>(null);
   const [success, setSuccess] = useState(false);
   const unsaved = useRef<{ jpeg: Blob; photo: Blob } | null>(null); // finished files that downloaded but didn't reach storage yet
   const [retrying, setRetrying] = useState(false);
@@ -61,6 +69,10 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
     });
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: 'center' }); // on a phone the message can be below the screen
+  }, [error]);
 
   useEffect(() => {
     // A finished calendar that isn't stored yet is lost if the page closes, so the browser asks first.
@@ -98,8 +110,8 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
 
   function handleFile(f: File | undefined) {
     if (!f || processing || reading || working) return; // a new photo replaces the current one
-    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return setError('Please choose a JPG, PNG or WebP photo.');
-    if (f.size > MAX_PHOTO_MB * 1024 * 1024) return setError(`That photo is over ${MAX_PHOTO_MB} MB. Please choose a smaller one.`);
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return setError('That file type is not supported. Please choose a JPG, PNG or WebP photo.');
+    if (f.size > MAX_PHOTO_MB * 1024 * 1024) return setError(`That photo is ${Math.ceil(f.size / 1024 / 1024)} MB. The limit is ${MAX_PHOTO_MB} MB. Please choose a smaller one.`);
     // An object URL points at the file on the device, so a big photo isn't copied into memory as text first.
     const src = URL.createObjectURL(f);
     setError('');
@@ -110,7 +122,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
       setReading(false);
       if (!img) {
         URL.revokeObjectURL(src);
-        return setError('We could not read that photo. It may be too large for this device. Please try another one.');
+        return setError('We could not open that photo. It may be damaged, or too large for this device. Please try another one.');
       }
       setError('');
       const ratio = img.naturalWidth / img.naturalHeight;
@@ -135,6 +147,18 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
     }, PROCESSING_MS);
   }
 
+  function finishSave(result: SaveResult) {
+    if (result === 'saved') {
+      unsaved.current = null;
+      setStored(true);
+      setReplaceOk(false); // the next change asks again
+      setSuccess(true);
+      return;
+    }
+    if (result === 'signed-out' || result === 'closed') unsaved.current = null; // sending it again can't work
+    setError(NOT_SAVED[result]);
+  }
+
   async function download() {
     if (!imgRef.current || busy) return;
     setMenuOpen(false);
@@ -148,14 +172,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
       unsaved.current = { jpeg, photo: photoJpeg };
       setProgress(0);
       setSaving(true);
-      if (await storeFinalCalendar(jpeg, photoJpeg, setProgress)) {
-        unsaved.current = null;
-        setStored(true);
-        setReplaceOk(false); // the next change asks again
-        setSuccess(true);
-      } else {
-        setError('Your calendar was downloaded, but we could not save it for printing. Please check your internet connection and click Download again.');
-      }
+      finishSave(await storeFinalCalendar(jpeg, photoJpeg, setProgress));
     } catch (e) {
       reportError('create-failed', e instanceof Error ? `${e.name}: ${e.message}` : 'unknown error');
       setError('Something went wrong while creating your calendar. Please try again.');
@@ -172,14 +189,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
     setRetrying(true);
     setError('');
     try {
-      if (await storeFinalCalendar(unsaved.current.jpeg, unsaved.current.photo, setProgress)) {
-        unsaved.current = null;
-        setStored(true);
-        setReplaceOk(false);
-        setSuccess(true);
-      } else {
-        setError('We still could not save your calendar. Please check your internet connection (Wi-Fi works best) and try again.');
-      }
+      finishSave(await storeFinalCalendar(unsaved.current.jpeg, unsaved.current.photo, setProgress));
     } finally {
       setRetrying(false);
     }
@@ -252,7 +262,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
         </div>
 
         {error && (
-          <p role="alert" className="cp-error">
+          <p role="alert" className="cp-error" ref={errorRef}>
             {error}
           </p>
         )}

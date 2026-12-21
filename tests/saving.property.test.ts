@@ -69,7 +69,7 @@ async function run(which: 'jpg' | 'photo', steps: Net[], speed = { chunks: 1, ga
   const result = storeFinalCalendar(JPG, PHOTO, (s) => shares.push(s));
   await vi.advanceTimersByTimeAsync(60 * 60_000);
   expect(tries[other]).toBe(1);
-  return { saved: await result, tries: tries[which] };
+  return { saved: (await result) === 'saved', tries: tries[which] };
 }
 
 it('says "saved" exactly when both files really reached storage, whatever the network does', async () => {
@@ -94,4 +94,11 @@ it('never cuts off an upload that is still moving, however long it takes', async
     const r = await run('jpg', ['ok'], { chunks, gapMs });
     expect(r).toEqual({ saved: true, tries: 1 });
   }), { numRuns: 200 });
+});
+
+it('tells the user the real reason: logged out or form closed is never blamed on the internet', async () => {
+  for (const [status, expected] of [[401, 'signed-out'], [403, 'closed']] as const) {
+    vi.stubGlobal('fetch', async () => new Response('{}', { status }));
+    expect(await storeFinalCalendar(JPG, PHOTO)).toBe(expected);
+  }
 });

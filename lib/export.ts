@@ -69,8 +69,14 @@ const MIN_BYTES_PER_MS = 20; // slowest upload we still wait for: about 20 KB/s
 const GIVE_UP_MS = 6 * 60 * 1000; // no new attempt after this; the page then offers "Retry save"
 const RETRY_WAITS_MS = [1500, 4000, 8000, 15000, 25000]; // so 6 attempts, riding out about a minute without a connection
 
+export type SaveResult = 'saved' | 'signed-out' | 'closed' | 'offline' | 'failed';
+
 /** The server said no for good (logged out, form closed): retrying can't help. */
-class PermanentError extends Error {}
+class PermanentError extends Error {
+  constructor(public result: 'signed-out' | 'closed', message: string) {
+    super(message);
+  }
+}
 
 /**
  * PUTs the file with XMLHttpRequest because fetch() can't report upload progress. The time limit restarts whenever
@@ -115,7 +121,7 @@ async function putOnce(which: 'jpg' | 'photo', blob: Blob, onSent: (share: numbe
   let url: string;
   try {
     const r = await fetch('/api/upload-urls', { method: 'POST', signal: ctrl.signal });
-    if (r.status === 401 || r.status === 403) throw new PermanentError(`upload-urls HTTP ${r.status}`);
+    if (r.status === 401 || r.status === 403) throw new PermanentError(r.status === 401 ? 'signed-out' : 'closed', `upload-urls HTTP ${r.status}`);
     if (!r.ok) return `upload-urls HTTP ${r.status}`;
     url = ((await r.json()) as { jpg: string; photo: string })[which];
   } finally {
@@ -153,7 +159,8 @@ async function waitToRetry(ms: number) {
   });
 }
 
-async function putWithRetry(which: 'jpg' | 'photo', blob: Blob, onSent: (share: number) => void): Promise<boolean> {
+async function putWithRetry(which: 'jpg' | 'photo', blob: Blob, onSent: (share: number) => void): Promise<SaveResult> {
+  let result: SaveResult = 'failed';
   const reasons: string[] = [];
   const started = Date.now();
   for (let attempt = 0; attempt <= RETRY_WAITS_MS.length; attempt++) {
@@ -167,29 +174,33 @@ async function putWithRetry(which: 'jpg' | 'photo', blob: Blob, onSent: (share: 
       if (!why) {
         onSent(1);
         if (reasons.length) reportError('save-recovered', `${which} saved on attempt ${attempt + 1}`, { which, kb: Math.round(blob.size / 1024), reasons });
-        return true;
+        return 'saved';
       }
       reasons.push(why);
     } catch (e) {
       reasons.push(e instanceof Error ? (e.name === 'AbortError' ? `upload-urls timeout (${STALL_MS / 1000} s)` : `${e.name}: ${e.message}`) : 'network error');
-      if (e instanceof PermanentError) break;
+      if (e instanceof PermanentError) {
+        result = e.result;
+        break;
+      }
     }
   }
   reportError('save-failed', `${which} not saved after ${reasons.length} attempt${reasons.length === 1 ? '' : 's'}`, { which, kb: Math.round(blob.size / 1024), reasons });
-  return false;
+  return result === 'failed' && navigator.onLine === false ? 'offline' : result;
 }
 
 /**
  * Stores the finished calendar JPEG and the cropped photo placed in it (for the design team) in Cloudflare R2.
  * Fixed keys per distributor => a repeat overwrites. Each file is tried up to 6 times because mobile connections drop.
- * Returns true only when BOTH files are really saved. `onProgress` gets the share uploaded so far, 0 to 1.
+ * Returns 'saved' only when BOTH files are really saved, else why not. `onProgress` gets the share uploaded so far, 0 to 1.
  */
-export async function storeFinalCalendar(jpeg: Blob, photo: Blob, onProgress: (share: number) => void = () => {}): Promise<boolean> {
+export async function storeFinalCalendar(jpeg: Blob, photo: Blob, onProgress: (share: number) => void = () => {}): Promise<SaveResult> {
   const sent = { jpg: 0, photo: 0 };
   const track = (which: 'jpg' | 'photo') => (share: number) => {
     sent[which] = share;
     onProgress((sent.jpg * jpeg.size + sent.photo * photo.size) / (jpeg.size + photo.size));
   };
-  const [a, b] = await Promise.all([putWithRetry('jpg', jpeg, track('jpg')), putWithRetry('photo', photo, track('photo'))]);
-  return a && b;
+  const results = await Promise.all([putWithRetry('jpg', jpeg, track('jpg')), putWithRetry('photo', photo, track('photo'))]);
+  const order: SaveResult[] = ['signed-out', 'closed', 'offline', 'failed']; // the most useful thing to tell the user
+  return order.find((r) => results.includes(r)) ?? 'saved';
 }
