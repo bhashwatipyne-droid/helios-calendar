@@ -64,24 +64,85 @@ export function reportError(stage: string, detail: string, extra: Record<string,
   }
 }
 
-/** One attempt: fresh presigned URLs, then PUT straight to R2 (45 s limit so a stalled mobile connection fails fast and can retry). Returns '' on success, else why it failed. */
+const STALL_MS = 45000; // base wait without any sign of progress before giving up on an attempt
+const MIN_BYTES_PER_MS = 20; // slowest upload we still wait for: about 20 KB/s
+const GIVE_UP_MS = 6 * 60 * 1000; // no new attempt after this; the page then offers "Retry save"
+const RETRY_WAITS_MS = [1500, 4000, 8000, 15000, 25000]; // so 6 attempts, riding out about a minute without a connection
+
+/** The server said no for good (logged out, form closed): retrying can't help. */
+class PermanentError extends Error {}
+
+/**
+ * PUTs the file with XMLHttpRequest because fetch() can't report upload progress. The time limit restarts whenever
+ * data moves, so a slow connection can finish. It also allows for the file size: Safari reports megabytes as sent
+ * when they are only queued, so silence can mean "still sending". Returns '' on success, else why it failed.
+ */
+function putFile(url: string, blob: Blob): Promise<string> {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    const limit = STALL_MS + blob.size / MIN_BYTES_PER_MS;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const done = (why: string) => {
+      clearTimeout(timer);
+      resolve(why);
+    };
+    const alive = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        done(`stalled (no progress for ${Math.round(limit / 1000)} s)`);
+        xhr.abort();
+      }, limit);
+    };
+    xhr.upload.onprogress = alive;
+    xhr.upload.onload = alive; // everything sent; now waiting for the reply
+    xhr.onload = () => done(xhr.status >= 200 && xhr.status < 300 ? '' : `R2 PUT HTTP ${xhr.status}`);
+    xhr.onerror = () => done('network error');
+    xhr.onabort = () => done('aborted');
+    xhr.open('PUT', url);
+    xhr.setRequestHeader('Content-Type', 'image/jpeg');
+    alive();
+    xhr.send(blob);
+  });
+}
+
+/** One attempt: fresh presigned URLs, then PUT straight to R2. Returns '' on success, else why it failed. */
 async function putOnce(which: 'jpg' | 'photo', blob: Blob): Promise<string> {
-  const r = await fetch('/api/upload-urls', { method: 'POST' });
-  if (!r.ok) return `upload-urls HTTP ${r.status}`;
-  const url = ((await r.json()) as { jpg: string; photo: string })[which];
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 45000);
+  const timer = setTimeout(() => ctrl.abort(), STALL_MS);
+  let url: string;
   try {
-    const put = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: blob, signal: ctrl.signal });
-    return put.ok ? '' : `R2 PUT HTTP ${put.status}`;
+    const r = await fetch('/api/upload-urls', { method: 'POST', signal: ctrl.signal });
+    if (r.status === 401 || r.status === 403) throw new PermanentError(`upload-urls HTTP ${r.status}`);
+    if (!r.ok) return `upload-urls HTTP ${r.status}`;
+    url = ((await r.json()) as { jpg: string; photo: string })[which];
   } finally {
     clearTimeout(timer);
   }
+  return putFile(url, blob);
+}
+
+/** Waits `ms`, then until the page is on screen: phones cut the network of a page in the background (e.g. while the user looks at the download). */
+async function waitToRetry(ms: number) {
+  await new Promise((r) => setTimeout(r, ms));
+  if (document.visibilityState === 'visible') return;
+  await new Promise<void>((resolve) => {
+    const onChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', onChange);
+      resolve();
+    };
+    document.addEventListener('visibilitychange', onChange);
+  });
 }
 
 async function putWithRetry(which: 'jpg' | 'photo', blob: Blob): Promise<boolean> {
   const reasons: string[] = [];
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const started = Date.now();
+  for (let attempt = 0; attempt <= RETRY_WAITS_MS.length; attempt++) {
+    if (attempt > 0) {
+      if (Date.now() - started > GIVE_UP_MS) break;
+      await waitToRetry(RETRY_WAITS_MS[attempt - 1]);
+    }
     try {
       const why = await putOnce(which, blob);
       if (!why) {
@@ -90,17 +151,17 @@ async function putWithRetry(which: 'jpg' | 'photo', blob: Blob): Promise<boolean
       }
       reasons.push(why);
     } catch (e) {
-      reasons.push(e instanceof Error ? (e.name === 'AbortError' ? 'timeout (45 s)' : `${e.name}: ${e.message}`) : 'network error');
+      reasons.push(e instanceof Error ? (e.name === 'AbortError' ? `upload-urls timeout (${STALL_MS / 1000} s)` : `${e.name}: ${e.message}`) : 'network error');
+      if (e instanceof PermanentError) break;
     }
-    if (attempt < 2) await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
   }
-  reportError('save-failed', `${which} not saved after 3 attempts`, { which, kb: Math.round(blob.size / 1024), reasons });
+  reportError('save-failed', `${which} not saved after ${reasons.length} attempt${reasons.length === 1 ? '' : 's'}`, { which, kb: Math.round(blob.size / 1024), reasons });
   return false;
 }
 
 /**
  * Stores the finished calendar JPEG and the cropped photo placed in it (for the design team) in Cloudflare R2.
- * Fixed keys per distributor => a repeat overwrites. Each file is tried up to 3 times because mobile connections drop.
+ * Fixed keys per distributor => a repeat overwrites. Each file is tried up to 6 times because mobile connections drop.
  * Returns true only when BOTH files are really saved.
  */
 export async function storeFinalCalendar(jpeg: Blob, photo: Blob): Promise<boolean> {

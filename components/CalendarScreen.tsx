@@ -24,6 +24,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
   const [photo, setPhoto] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false); // downloaded; now uploading to storage
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const unsaved = useRef<{ jpeg: Blob; photo: Blob } | null>(null); // finished files that downloaded but didn't reach storage yet
@@ -130,6 +131,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
       saveBlob(jpeg, `helios-calendar-${YEAR}.jpg`);
       const photoJpeg = await photoToJpeg(imgRef.current);
       unsaved.current = { jpeg, photo: photoJpeg };
+      setSaving(true);
       if (await storeFinalCalendar(jpeg, photoJpeg)) {
         unsaved.current = null;
         setStored(true);
@@ -142,6 +144,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
       reportError('create-failed', e instanceof Error ? `${e.name}: ${e.message}` : 'unknown error');
       setError('Something went wrong while creating your calendar. Please try again.');
     } finally {
+      setSaving(false);
       setBusy(false);
     }
   }
@@ -224,7 +227,12 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
             {error}
           </p>
         )}
-        {unsaved.current && (
+        {(saving || retrying) && (
+          <p role="status" style={{ margin: '0 0 12px' }}>
+            Saving your calendar for printing. Please keep this page open; on a slow connection this can take a few minutes.
+          </p>
+        )}
+        {unsaved.current && !saving && (
           <button className="btn" type="button" disabled={retrying} onClick={retrySave} style={{ marginBottom: 12 }}>
             {retrying ? 'Saving…' : 'Retry save'}
           </button>
@@ -256,7 +264,7 @@ export default function CalendarScreen({ userLabel, loginPath = '/' }: { userLab
           )}
           <div className="split" ref={splitRef}>
             <button className="btn" type="button" style={FORMATS.length === 1 ? { borderRadius: 10 } : undefined} disabled={!photo || busy || processing} onClick={requestDownload}>
-              {busy ? 'Preparing…' : 'Download JPEG'}
+              {saving ? 'Saving…' : busy ? 'Preparing…' : 'Download JPEG'}
             </button>
             {FORMATS.length > 1 && (
             <button
