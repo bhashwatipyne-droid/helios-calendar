@@ -7,17 +7,14 @@ type Props = {
   photo: string | null;
   processing: boolean;
   onFile: (file: File | undefined) => void;
-  /** When true, clicking the photo area opens `onBlocked` instead of the file picker. */
+  /** When true, clicking the photo area does nothing (a save is running). */
   locked?: boolean;
-  onBlocked?: () => void;
 };
 
 /* eslint-disable @next/next/no-img-element */
-export default function CalendarArt({ photo, processing, onFile, locked = false, onBlocked }: Props) {
+export default function CalendarArt({ photo, processing, onFile, locked = false }: Props) {
   const guard = (e: MouseEvent<HTMLLabelElement>) => {
-    if (!locked) return;
-    e.preventDefault(); // don't open the file picker yet
-    onBlocked?.();
+    if (locked) e.preventDefault(); // don't open the file picker
   };
   const showEmpty = !photo && !processing;
 
