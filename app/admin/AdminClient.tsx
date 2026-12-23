@@ -257,7 +257,7 @@ export default function AdminClient() {
           const isDone = done.has(name);
           return (
             <button key={label} type="button" className={`ad-btn sm${running ? ' run' : isDone ? ' done' : ''}`} disabled={!!job && !running} title={isDone ? `${name} — downloaded in this browser. Click to download again.` : `Download ${name}`} onClick={() => !job && run(part, label, t, name)}>
-              {running ? `${job.done}/${job.total}` : isDone ? '✓' : '↓'} {parts.length > 1 ? `Part ${i + 1} · ${part.length}` : `${part.length} files`}
+              {running ? `${job.done}/${job.total}` : isDone ? '✓' : '↓'} {parts.length > 1 ? `Part ${i + 1} · ${part.length}` : `${part.length} ${part.length === 1 ? 'file' : 'files'}`}
             </button>
           );
         })}
