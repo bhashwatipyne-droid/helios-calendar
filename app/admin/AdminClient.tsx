@@ -1,39 +1,66 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { zipSync } from 'fflate';
 import { saveBlob } from '@/lib/export';
 import { HOLE, PAGE_H, PAGE_W } from '@/lib/calendar';
 import type { AdminRow } from '../api/admin/list/route';
+import './admin.css';
 
 const BATCH = 50;
+const PAGE = 100;
 const UNFILED = 'Not filed yet (old files)';
+const DONE_KEY = 'helios-admin-downloaded';
 const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
+const gb = (n: number) => (n > 1073741824 ? `${(n / 1073741824).toFixed(2)} GB` : mb(n));
+const ist = (iso: string) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) : '');
+const istShort = (iso: string) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '—');
+const slug = (t: string) => t.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const zipPath = (r: AdminRow, key: string) => `${r.rm || UNFILED}/${r.city ? `${r.city}/` : ''}${key.split('/').pop()}`;
+const chunks = <T,>(list: T[]) => Array.from({ length: Math.ceil(list.length / BATCH) }, (_, i) => list.slice(i * BATCH, (i + 1) * BATCH));
+const byPlace = (a: AdminRow, b: AdminRow) => (a.rm || UNFILED).localeCompare(b.rm || UNFILED) || a.city.localeCompare(b.city) || a.id.localeCompare(b.id);
+
+type Tab = 'printer' | 'people' | 'problems' | 'database';
+type PhotoFilter = '' | 'with' | 'without';
+type LogRow = { at: string; id: string; stage: string; detail: string; which: string; kb: number; reasons: string[]; online: boolean; connection: string; ua: string };
+type Job = { label: string; title: string; done: number; total: number };
+
+const Search = ({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) => (
+  <div className="ad-search">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+    <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} />
+    {value && <button type="button" className="clr" onClick={() => onChange('')} aria-label="Clear search">✕</button>}
+  </div>
+);
 
 export default function AdminClient() {
   const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading');
   const [rows, setRows] = useState<AdminRow[]>([]);
   const [year, setYear] = useState(0);
   const [msg, setMsg] = useState('');
-  const [busy, setBusy] = useState('');
+  const [job, setJob] = useState<Job | null>(null);
+  const [tab, setTab] = useState<Tab>('printer');
+
+  // Printer tab
+  const [rmQ, setRmQ] = useState('');
+  const [hideDone, setHideDone] = useState(false);
+  const [done, setDone] = useState<Set<string>>(new Set());
+
+  // Distributors tab
   const [q, setQ] = useState('');
   const [rmFilter, setRmFilter] = useState('');
-  const [photoFilter, setPhotoFilter] = useState<'' | 'with' | 'without'>('');
-  type LogRow = { at: string; id: string; stage: string; detail: string; which: string; kb: number; reasons: string[]; online: boolean; connection: string; ua: string };
+  const [photoFilter, setPhotoFilter] = useState<PhotoFilter>('');
+  const [page, setPage] = useState(0);
+  const [bulkOpen, setBulkOpen] = useState(false);
+
+  // Problems / database
   const [logs, setLogs] = useState<LogRow[] | null>(null);
   const [logsBusy, setLogsBusy] = useState(false);
   const [dbMsg, setDbMsg] = useState('');
-  async function loadLogs() {
-    setLogsBusy(true);
-    try {
-      const r = await fetch('/api/admin/logs');
-      setLogs(r.ok ? ((await r.json()) as { logs: LogRow[] }).logs : []);
-    } finally {
-      setLogsBusy(false);
-    }
-  }
+  const [dbBusy, setDbBusy] = useState(false);
 
   const load = useCallback(async () => {
+    setState('loading');
     const r = await fetch('/api/admin/list');
     if (!r.ok) {
       setMsg((await r.json().catch(() => ({}))).error ?? 'Could not load the list.');
@@ -47,7 +74,36 @@ export default function AdminClient() {
 
   useEffect(() => {
     void load();
+    try {
+      setDone(new Set(JSON.parse(localStorage.getItem(DONE_KEY) ?? '[]') as string[]));
+    } catch {
+      /* storage unavailable: marks just won't persist */
+    }
   }, [load]);
+
+  const markDone = (name: string) =>
+    setDone((prev) => {
+      const next = new Set(prev).add(name);
+      try { localStorage.setItem(DONE_KEY, JSON.stringify([...next])); } catch { /* ignore */ }
+      return next;
+    });
+  const clearDone = () => {
+    setDone(new Set());
+    try { localStorage.removeItem(DONE_KEY); } catch { /* ignore */ }
+  };
+
+  async function loadLogs() {
+    setLogsBusy(true);
+    try {
+      const r = await fetch('/api/admin/logs');
+      setLogs(r.ok ? ((await r.json()) as { logs: LogRow[] }).logs : []);
+    } finally {
+      setLogsBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (tab === 'problems' && !logs && !logsBusy) void loadLogs();
+  }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function sign(keys: string[]) {
     const r = await fetch('/api/admin/sign', { method: 'POST', body: JSON.stringify({ keys }) });
@@ -56,28 +112,41 @@ export default function AdminClient() {
   }
 
   async function single(key: string) {
-    const [u] = await sign([key]);
-    window.open(u.url, '_blank');
+    // Open the tab first (inside the click) so pop-up blockers allow it, then point it at the signed URL.
+    const w = window.open('', '_blank');
+    try {
+      const [u] = await sign([key]);
+      if (w) w.location.href = u.url;
+      else window.open(u.url, '_blank');
+    } catch {
+      w?.close();
+      setMsg('Could not open the file. Please retry.');
+    }
   }
 
   /** Zips the given files. `path` is where each one sits inside the zip: RM / City / Name_ARN.jpg. */
-  async function zipBatch(entries: { key: string; path: string }[], label: string, fileName: string) {
-    setBusy(label);
+  async function zipBatch(entries: { key: string; path: string }[], label: string, title: string, fileName: string) {
+    setJob({ label, title, done: 0, total: entries.length });
     setMsg('');
     try {
       const pathOf = new Map(entries.map((e) => [e.key, e.path]));
       const files: Record<string, Uint8Array> = {};
-      for (const { key, url } of await sign(entries.map((e) => e.key))) {
+      const urls = await sign(entries.map((e) => e.key));
+      let n = 0;
+      const one = async ({ key, url }: { key: string; url: string }) => {
         const res = await fetch(url);
         if (!res.ok) throw new Error(key);
         files[pathOf.get(key) ?? key] = new Uint8Array(await res.arrayBuffer());
-      }
+        setJob((j) => (j ? { ...j, done: ++n } : j));
+      };
+      for (let i = 0; i < urls.length; i += 4) await Promise.all(urls.slice(i, i + 4).map(one));
       const zipped = zipSync(files, { level: 0 }); // JPEGs are already compressed
       saveBlob(new Blob([zipped as BlobPart], { type: 'application/zip' }), fileName);
+      markDone(fileName);
     } catch (e) {
-      setMsg(`Download failed${e instanceof Error && e.message !== 'sign' ? ` at ${e.message}` : ''}. Check the bucket's CORS allows GET, then retry.`);
+      setMsg(`Download of “${title}” failed${e instanceof Error && e.message !== 'sign' ? ` at ${e.message}` : ''}. Check the bucket's CORS allows GET, then retry.`);
     } finally {
-      setBusy('');
+      setJob(null);
     }
   }
 
@@ -85,8 +154,8 @@ export default function AdminClient() {
    * Older entries have no separate photo file, so cut the photo out of the saved calendar: the photo slot of the calendar, trimmed a few px
    * so the rounded frame corners don't show. Each zip also holds _photo-tracking.csv saying which file belongs to which distributor.
    */
-  async function cutPhotos(part: AdminRow[], label: string, fileName: string) {
-    setBusy(label);
+  async function cutPhotos(part: AdminRow[], label: string, title: string, fileName: string) {
+    setJob({ label, title, done: 0, total: part.length });
     setMsg('');
     const INSET = 6;
     const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
@@ -95,8 +164,9 @@ export default function AdminClient() {
       const files: Record<string, Uint8Array> = {};
       const sheet: string[][] = [['Photo file (in this zip)', 'ARN / employee', 'Dealer name', 'RM', 'City', 'Pincode', 'Address', 'Calendar saved (IST)', 'Cut from calendar file', 'Status']];
       const base = (r: AdminRow) => r.key.split('/').pop() ?? r.id;
+      let n = 0;
       const one = async (r: AdminRow) => {
-        const row = [zipPath(r, r.key), r.id, r.name, r.rm, r.city, r.pincode, r.address, r.updated ? new Date(r.updated).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) : '', base(r)];
+        const row = [zipPath(r, r.key), r.id, r.name, r.rm, r.city, r.pincode, r.address, ist(r.updated), base(r)];
         try {
           const res = await fetch(urls.get(r.key) ?? '');
           if (!res.ok) throw new Error(`download ${res.status}`);
@@ -118,211 +188,335 @@ export default function AdminClient() {
           sheet.push([...row, 'Cut']);
         } catch (e) {
           sheet.push([...row, `Failed: ${e instanceof Error ? e.message : 'error'}`]);
+        } finally {
+          setJob((j) => (j ? { ...j, done: ++n } : j));
         }
       };
       for (let i = 0; i < part.length; i += 4) await Promise.all(part.slice(i, i + 4).map(one)); // a few at a time keeps phones and laptops comfortable
       sheet.sort((a, b) => a[0].localeCompare(b[0]));
       files['_photo-tracking.csv'] = new TextEncoder().encode('\uFEFF' + sheet.map((l) => l.map(cell).join(',')).join('\r\n'));
       saveBlob(new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: 'application/zip' }), fileName);
+      markDone(fileName);
     } catch (e) {
       setMsg(`Could not cut the photos${e instanceof Error ? ` (${e.message})` : ''}. Please retry.`);
     } finally {
-      setBusy('');
+      setJob(null);
     }
   }
 
-  const rmList = Array.from(new Set(rows.map((r) => r.rm || UNFILED))).sort((a, b) => (a === UNFILED ? 1 : b === UNFILED ? -1 : a.localeCompare(b)));
-  const inRm = rmFilter ? rows.filter((r) => (r.rm || UNFILED) === rmFilter) : rows;
+  // ---------- Derived data ----------
+  const byRm = useMemo(() => {
+    const m = new Map<string, AdminRow[]>();
+    for (const r of rows) {
+      const k = r.rm || UNFILED;
+      const l = m.get(k);
+      if (l) l.push(r);
+      else m.set(k, [r]);
+    }
+    for (const l of m.values()) l.sort((a, b) => a.city.localeCompare(b.city) || a.id.localeCompare(b.id));
+    return m;
+  }, [rows]);
+  const rmList = useMemo(() => [...byRm.keys()].sort((a, b) => (a === UNFILED ? 1 : b === UNFILED ? -1 : a.localeCompare(b))), [byRm]);
+  const totalSize = rows.reduce((s, r) => s + r.size, 0);
+  const withPhotoAll = rows.filter((r) => r.photoKey).length;
+
+  const inRm = rmFilter ? byRm.get(rmFilter) ?? [] : rows;
   const needle = q.trim().toLowerCase();
-  const shown = inRm.filter((r) => (photoFilter === 'with' ? !!r.photoKey : photoFilter === 'without' ? !r.photoKey : true) && `${r.id} ${r.name} ${r.city} ${r.pincode} ${r.address}`.toLowerCase().includes(needle));
-  const noPhotoCount = inRm.filter((r) => !r.photoKey).length;
+  const shown = useMemo(
+    () => inRm.filter((r) => (photoFilter === 'with' ? !!r.photoKey : photoFilter === 'without' ? !r.photoKey : true) && (!needle || `${r.id} ${r.name} ${r.city} ${r.pincode} ${r.address}`.toLowerCase().includes(needle))),
+    [inRm, photoFilter, needle],
+  );
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
+  const pg = Math.min(page, pages - 1);
+  useEffect(() => setPage(0), [q, rmFilter, photoFilter]);
+  const filtered = !!(needle || rmFilter || photoFilter);
+
   /** Downloads the rows currently shown (after the RM filter and search) as a CSV that opens in Excel. */
   function exportSheet() {
     const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
     const head = ['ARN / employee', 'Dealer name', 'RM', 'City', 'Pincode', 'Address', 'Last saved (IST)', 'Photo stored', 'Calendar size (KB)', 'Photo file (name in the zips)', 'Photo source'];
     const lines = shown.map((r) => [
-      r.id, r.name, r.rm, r.city, r.pincode, r.address,
-      r.updated ? new Date(r.updated).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) : '',
+      r.id, r.name, r.rm, r.city, r.pincode, r.address, ist(r.updated),
       r.photoKey ? 'Yes' : 'No', Math.round(r.size / 1024),
       zipPath(r, r.photoKey || r.key), r.photoKey ? 'Stored photo' : 'Cut from calendar',
     ]);
     const csv = '\uFEFF' + [head, ...lines].map((l) => l.map(esc).join(',')).join('\r\n');
     saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `helios-${year}-distributors${rmFilter ? `-${slug(rmFilter)}` : ''}${photoFilter === 'without' ? '-no-photo' : photoFilter === 'with' ? '-with-photo' : ''}-${new Date().toISOString().slice(0, 10)}.csv`);
   }
-  const slug = (t: string) => t.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const zipPath = (r: AdminRow, key: string) => `${r.rm || UNFILED}/${r.city ? `${r.city}/` : ''}${key.split('/').pop()}`;
-  const byRm = new Map<string, AdminRow[]>();
-  for (const r of rows) byRm.set(r.rm || UNFILED, [...(byRm.get(r.rm || UNFILED) ?? []), r]);
-  const chunks = <T,>(list: T[]) => Array.from({ length: Math.ceil(list.length / BATCH) }, (_, i) => list.slice(i * BATCH, (i + 1) * BATCH));
-  const totalMb = rows.reduce((s, r) => s + r.size, 0);
 
-  const wrap: React.CSSProperties = { maxWidth: 1400, margin: '0 auto', padding: '24px 16px', fontFamily: 'Poppins, system-ui, sans-serif' };
+  /** One button per zip part. `run` starts the download; the button shows progress, then a tick once downloaded in this browser. */
+  function ZipButtons({ parts, kind, base, title, run }: { parts: AdminRow[][]; kind: string; base: string; title: string; run: (part: AdminRow[], label: string, title: string, name: string) => void }) {
+    if (!parts.length) return <span className="mute">—</span>;
+    return (
+      <div className="ad-btns">
+        {parts.map((part, i) => {
+          const label = `${kind}-${base}-${i}`;
+          const name = `helios-${year}-${base}${parts.length > 1 ? `-part${i + 1}of${parts.length}` : ''}-${kind}.zip`;
+          const t = `${title}${parts.length > 1 ? ` · part ${i + 1} of ${parts.length}` : ''}`;
+          const running = job?.label === label;
+          const isDone = done.has(name);
+          return (
+            <button key={label} type="button" className={`ad-btn sm${running ? ' run' : isDone ? ' done' : ''}`} disabled={!!job && !running} title={isDone ? `${name} — downloaded in this browser. Click to download again.` : `Download ${name}`} onClick={() => !job && run(part, label, t, name)}>
+              {running ? `${job.done}/${job.total}` : isDone ? '✓' : '↓'} {parts.length > 1 ? `Part ${i + 1} · ${part.length}` : `${part.length} files`}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+  const runZip = (kind: 'calendar' | 'photo') => (part: AdminRow[], label: string, title: string, name: string) =>
+    zipBatch(part.map((r) => { const key = kind === 'calendar' ? r.key : r.photoKey; return { key, path: zipPath(r, key) }; }), label, title, name);
 
-  if (state === 'loading') return <main style={wrap}>Loading…</main>;
+  // ---------- Render ----------
+  if (state === 'loading') return <div className="ad"><div className="ad-loading"><span className="ad-spin" /> Loading calendars…</div></div>;
+  if (state === 'error')
+    return (
+      <div className="ad">
+        <main className="ad-main">
+          <div className="ad-alert" role="alert">{msg}<button type="button" className="ad-btn sm" onClick={() => void load()}>Retry</button></div>
+        </main>
+      </div>
+    );
 
-  if (state === 'error') return <main style={wrap}><h1>Admin</h1><p role="alert">{msg}</p></main>;
+  const rmShown = rmList.filter((rm) => {
+    if (rmQ && !rm.toLowerCase().includes(rmQ.trim().toLowerCase())) return false;
+    if (!hideDone) return true;
+    const list = byRm.get(rm) ?? [];
+    const names = [...chunks(list).map((_, i, a) => `helios-${year}-${slug(rm)}${a.length > 1 ? `-part${i + 1}of${a.length}` : ''}-jpegs.zip`)];
+    return names.some((n) => !done.has(n));
+  });
+  const doneCount = rmList.reduce((s, rm) => {
+    const parts = chunks(byRm.get(rm) ?? []);
+    return s + parts.filter((_, i) => done.has(`helios-${year}-${slug(rm)}${parts.length > 1 ? `-part${i + 1}of${parts.length}` : ''}-jpegs.zip`)).length;
+  }, 0);
+  const totalParts = rmList.reduce((s, rm) => s + chunks(byRm.get(rm) ?? []).length, 0);
+
+  const tabs: { id: Tab; label: string; count?: number }[] = [
+    { id: 'printer', label: 'Printer downloads', count: rmList.length },
+    { id: 'people', label: 'Distributors', count: rows.length },
+    { id: 'problems', label: 'Save problems', count: logs?.length },
+    { id: 'database', label: 'Database' },
+  ];
+
+  const tag = `${photoFilter === 'without' ? 'no-photo' : photoFilter === 'with' ? 'with-photo' : 'all'}${rmFilter ? `-${slug(rmFilter)}` : ''}${needle ? '-search' : ''}`;
+  const order = [...shown].sort(byPlace);
 
   return (
-    <main style={wrap}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <h1>Helios {year} calendars</h1>
-      </div>
-      <p>
-        {rows.length} calendars · {mb(totalMb)} stored
-      </p>
+    <div className="ad">
+      <header className="ad-top">
+        <div className="ad-top-in">
+          <div className="ad-brand">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.png" alt="Helios" />
+            <h1>{year} calendars · Admin</h1>
+            <span>Stored in Cloudflare R2</span>
+            <div className="ad-spacer" />
+            <button type="button" className="ad-btn sm" onClick={() => void load()} disabled={!!job} title="Reload the list from storage">↻ Refresh</button>
+          </div>
+          <nav className="ad-tabs" role="tablist">
+            {tabs.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className="ad-tab" onClick={() => setTab(t.id)}>
+                {t.label}{t.count !== undefined && <span className="ct">{t.count}</span>}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </header>
 
-      <h2>Download for the printer</h2>
-      <p style={{ marginTop: 0 }}>One zip per RM. Inside: RM folder, then city folders, then the files named Name_ARN. RMs with more than {BATCH} files are split into parts.</p>
-      {rows.length === 0 && <p>Nothing stored yet.</p>}
-      {msg && <p role="alert">{msg}</p>}
-      <div style={{ overflowX: 'auto', marginBottom: 16 }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr style={{ textAlign: 'left' }}>
-              <th>RM</th><th>Calendars</th><th>JPEG zips</th><th>Photos</th><th>Photo zips</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rmList.map((rm) => {
-              const list = byRm.get(rm) ?? [];
-              const withPhoto = list.filter((r) => r.photoKey);
-              const sorted = (l: AdminRow[]) => [...l].sort((a, b) => a.city.localeCompare(b.city) || a.id.localeCompare(b.id));
-              const zipButtons = (kind: 'jpegs' | 'photos', l: AdminRow[]) => {
-                const parts = chunks(sorted(l));
-                if (parts.length === 0) return '—';
-                return (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {parts.map((part, i) => {
-                      const label = `${kind}-${rm}-${i}`;
-                      const name = `helios-${year}-${slug(rm)}${parts.length > 1 ? `-part${i + 1}of${parts.length}` : ''}-${kind}.zip`;
+      <main className="ad-main">
+        <section className="ad-stats" aria-label="Summary">
+          <div className="ad-stat"><b>{rows.length.toLocaleString('en-IN')}</b><span>Calendars saved</span></div>
+          <div className="ad-stat"><b>{withPhotoAll.toLocaleString('en-IN')}</b><span>With a stored photo</span></div>
+          <div className={`ad-stat${rows.length - withPhotoAll ? ' warn' : ''}`}><b>{(rows.length - withPhotoAll).toLocaleString('en-IN')}</b><span>Photo missing (cut from calendar)</span></div>
+          <div className="ad-stat"><b>{rmList.length}</b><span>RMs</span></div>
+          <div className="ad-stat"><b>{gb(totalSize)}</b><span>Calendar storage</span></div>
+        </section>
+
+        {msg && (
+          <div className="ad-alert" role="alert">
+            <span>{msg}</span>
+            <button type="button" className="ad-btn sm" onClick={() => setMsg('')}>Dismiss</button>
+          </div>
+        )}
+
+        {tab === 'printer' && (
+          <section className="ad-card">
+            <div className="ad-card-h">
+              <div>
+                <h2>Download for the printer</h2>
+                <p>One zip per RM, foldered RM › City › Name_ARN.jpg. RMs with more than {BATCH} files are split into parts. A ✓ means that zip was already downloaded in this browser.</p>
+              </div>
+              <div className="ad-count">{doneCount} of {totalParts} calendar zips downloaded</div>
+            </div>
+            <div className="ad-bar">
+              <Search value={rmQ} onChange={setRmQ} placeholder="Find an RM" />
+              <div className="ad-seg" role="group" aria-label="Show">
+                <button type="button" aria-pressed={!hideDone} onClick={() => setHideDone(false)}>All RMs</button>
+                <button type="button" aria-pressed={hideDone} onClick={() => setHideDone(true)}>Still to download</button>
+              </div>
+              <div className="ad-spacer" />
+              {done.size > 0 && <button type="button" className="ad-btn sm" onClick={() => confirm('Clear all ✓ download marks in this browser?') && clearDone()}>Clear ✓ marks</button>}
+            </div>
+            {rows.length === 0 ? <div className="ad-empty">Nothing stored yet.</div> : rmShown.length === 0 ? <div className="ad-empty">{hideDone ? 'All calendar zips downloaded 🎉' : 'No RM matches that search.'}</div> : (
+              <div className="ad-tw">
+                <table className="ad-t">
+                  <thead><tr><th>RM</th><th className="num">Calendars</th><th>Calendar JPEG zips</th><th className="num">Photos</th><th>Photo zips</th></tr></thead>
+                  <tbody>
+                    {rmShown.map((rm) => {
+                      const list = byRm.get(rm) ?? [];
+                      const wp = list.filter((r) => r.photoKey);
+                      const missing = list.length - wp.length;
                       return (
-                        <button key={label} className="btn" type="button" disabled={!!busy} onClick={() => zipBatch(part.map((r) => { const key = kind === 'jpegs' ? r.key : r.photoKey; return { key, path: zipPath(r, key) }; }), label, name)}>
-                          {busy === label ? 'Zipping…' : parts.length > 1 ? `Part ${i + 1} (${part.length})` : `Download (${part.length})`}
-                        </button>
+                        <tr key={rm}>
+                          <td className="strong">{rm}</td>
+                          <td className="num">{list.length}</td>
+                          <td><ZipButtons parts={chunks(list)} kind="jpegs" base={slug(rm)} title={`${rm} · calendars`} run={runZip('calendar')} /></td>
+                          <td className="num nowrap">{wp.length}{missing > 0 && <> <span className="ad-pill warn" title="These have no stored photo file">{missing} missing</span></>}</td>
+                          <td><ZipButtons parts={chunks(wp)} kind="photos" base={slug(rm)} title={`${rm} · photos`} run={runZip('photo')} /></td>
+                        </tr>
                       );
                     })}
-                  </div>
-                );
-              };
-              return (
-                <tr key={rm} style={{ borderTop: '1px solid #ddd' }}>
-                  <td>{rm}</td>
-                  <td>{list.length}</td>
-                  <td>{zipButtons('jpegs', list)}</td>
-                  <td>{withPhoto.length}</td>
-                  <td>{zipButtons('photos', withPhoto)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
 
-      <h2>All distributors</h2>
-      <label style={{ display: 'block', marginBottom: 8 }}>
-        RM:{' '}
-        <select value={rmFilter} onChange={(e) => setRmFilter(e.target.value)} style={{ padding: 8 }}>
-          <option value="">All RMs ({rows.length})</option>
-          {rmList.map((rm) => (
-            <option key={rm} value={rm}>{rm} ({byRm.get(rm)?.length ?? 0})</option>
-          ))}
-        </select>
-      </label>
-      <label style={{ display: 'block', marginBottom: 8 }}>
-        Photo:{' '}
-        <select value={photoFilter} onChange={(e) => setPhotoFilter(e.target.value as '' | 'with' | 'without')} style={{ padding: 8 }}>
-          <option value="">All</option>
-          <option value="with">With photo</option>
-          <option value="without">Without photo ({noPhotoCount})</option>
-        </select>
-      </label>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 8 }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search ARN / name / city / pincode / address" style={{ padding: 10, width: '100%', maxWidth: 320 }} />
-        <button type="button" className="btn" onClick={exportSheet} disabled={!shown.length} title="Download the rows shown below as a spreadsheet (CSV, opens in Excel)">
-          ⬇ Export to Excel ({shown.length})
-        </button>
-      </div>
-
-      {(() => {
-        // Zips of exactly the rows shown above (follows the RM, photo and search filters). Parts of {BATCH} files keep each zip small enough for a browser.
-        const tag = `${photoFilter === 'without' ? 'no-photo' : photoFilter === 'with' ? 'with-photo' : 'all'}${rmFilter ? `-${slug(rmFilter)}` : ''}`;
-        const order = [...shown].sort((x, y) => (x.rm || UNFILED).localeCompare(y.rm || UNFILED) || x.city.localeCompare(y.city) || x.id.localeCompare(y.id));
-        const group = (kind: 'calendars' | 'photos' | 'cutouts') => {
-          const list = kind === 'calendars' ? order : kind === 'photos' ? order.filter((r) => r.photoKey) : order.filter((r) => !r.photoKey);
-          const parts = chunks(list);
-          if (!parts.length) return null;
-          return (
-            <div style={{ marginBottom: 8 }}>
-              <strong>{kind === 'calendars' ? 'Calendar JPEGs' : kind === 'photos' ? 'Placed photos' : 'Photos cut out of the calendars (no photo file stored) + tracking sheet'} ({list.length}):</strong>{' '}
-              <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', verticalAlign: 'middle' }}>
-                {parts.map((part, i) => {
-                  const label = `shown-${kind}-${i}`;
-                  const name = `helios-${year}-${tag}-${kind}${parts.length > 1 ? `-part${i + 1}of${parts.length}` : ''}.zip`;
-                  return (
-                    <button key={label} className="btn" type="button" disabled={!!busy} onClick={() => (kind === 'cutouts' ? cutPhotos(part, label, name) : zipBatch(part.map((r) => { const key = kind === 'calendars' ? r.key : r.photoKey; return { key, path: zipPath(r, key) }; }), label, name))}>
-                      {busy === label ? 'Zipping…' : parts.length > 1 ? `Part ${i + 1} (${part.length})` : `Download (${part.length})`}
-                    </button>
-                  );
-                })}
-              </span>
+        {tab === 'people' && (
+          <section className="ad-card">
+            <div className="ad-bar">
+              <Search value={q} onChange={setQ} placeholder="Search ARN, name, city, pincode, address" />
+              <select className="ad-select" value={rmFilter} onChange={(e) => setRmFilter(e.target.value)} aria-label="RM">
+                <option value="">All RMs</option>
+                {rmList.map((rm) => <option key={rm} value={rm}>{rm} ({byRm.get(rm)?.length ?? 0})</option>)}
+              </select>
+              <div className="ad-seg" role="group" aria-label="Photo">
+                <button type="button" aria-pressed={photoFilter === ''} onClick={() => setPhotoFilter('')}>All</button>
+                <button type="button" aria-pressed={photoFilter === 'with'} onClick={() => setPhotoFilter('with')}>With photo</button>
+                <button type="button" aria-pressed={photoFilter === 'without'} onClick={() => setPhotoFilter('without')}>Photo missing ({inRm.filter((r) => !r.photoKey).length})</button>
+              </div>
+              {filtered && <button type="button" className="ad-link" onClick={() => { setQ(''); setRmFilter(''); setPhotoFilter(''); }}>Clear filters</button>}
+              <div className="ad-spacer" />
+              <span className="ad-count">{shown.length.toLocaleString('en-IN')} of {rows.length.toLocaleString('en-IN')}</span>
+              <button type="button" className={`ad-btn${bulkOpen ? ' run' : ''}`} onClick={() => setBulkOpen((o) => !o)} disabled={!shown.length} aria-expanded={bulkOpen}>⬇ Download zips {bulkOpen ? '▴' : '▾'}</button>
+              <button type="button" className="ad-btn" onClick={exportSheet} disabled={!shown.length} title="Download the rows shown as a spreadsheet (CSV, opens in Excel)">⬇ Export to Excel</button>
             </div>
-          );
-        };
-        return shown.length ? <div style={{ margin: '8px 0 12px' }}>{group('calendars')}{group('photos')}{group('cutouts')}</div> : null;
-      })()}
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr style={{ textAlign: 'left' }}>
-              <th>ARN / employee</th><th>Name</th><th>RM</th><th>City</th><th>Pincode</th><th>Address</th><th>Last saved</th><th>JPEG</th><th>Photo</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((r) => (
-              <tr key={r.key} style={{ borderTop: '1px solid #ddd' }}>
-                <td>{r.id}</td>
-                <td>{r.name || '—'}</td>
-                <td>{r.rm || '—'}</td>
-                <td>{r.city || '—'}</td>
-                <td>{r.pincode || '—'}</td>
-                <td style={{ minWidth: 260 }}>{r.address || '—'}</td>
-                <td>{r.updated ? new Date(r.updated).toLocaleString('en-IN') : '—'}</td>
-                <td><button type="button" className="linkbtn" onClick={() => single(r.key)}>Open ({mb(r.size)})</button></td>
-                <td>{r.photoKey ? <button type="button" className="linkbtn" onClick={() => single(r.photoKey)}>Open</button> : <span style={{ color: '#b45309', fontWeight: 600 }}>Missing</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
 
-      <h2>Database</h2>
-      <p style={{ marginTop: 0 }}>Copies every entry (same columns as the Excel) into the Cloudflare D1 database. Safe to run again; it updates rows that changed.</p>
-      <button type="button" className="btn" disabled={dbMsg === 'Syncing…'} onClick={async () => {
-        setDbMsg('Syncing…');
-        try { const r = await fetch('/api/admin/sync-db', { method: 'POST' }); const j = await r.json(); setDbMsg(r.ok ? `Done: ${j.synced} entries in the database.` : `Failed: ${j.error}`); } catch (e) { setDbMsg(`Failed: ${e}`); }
-      }}>Sync to database</button> {dbMsg && <span>{dbMsg}</span>}
+            {bulkOpen && shown.length > 0 && (
+              <div className="ad-bulk">
+                <div>
+                  <b>Calendar JPEGs ({order.length})</b>
+                  <ZipButtons parts={chunks(order)} kind="calendars" base={tag} title="Calendars shown" run={runZip('calendar')} />
+                </div>
+                <div>
+                  <b>Placed photos ({order.filter((r) => r.photoKey).length})</b>
+                  <ZipButtons parts={chunks(order.filter((r) => r.photoKey))} kind="photos" base={tag} title="Photos shown" run={runZip('photo')} />
+                </div>
+                <div>
+                  <b>Photos cut from calendars ({order.filter((r) => !r.photoKey).length})</b>
+                  <ZipButtons parts={chunks(order.filter((r) => !r.photoKey))} kind="cutouts" base={tag} title="Cut-out photos" run={cutPhotos} />
+                  <small>For entries with no stored photo. Each zip includes a tracking sheet.</small>
+                </div>
+              </div>
+            )}
 
-      <h2>Save problems</h2>
-      <p style={{ marginTop: 0 }}>Failed or retried saves and calendar-creation errors reported by people&apos;s phones (newest first). If a phone has no internet at all, its report can&apos;t be sent.</p>
-      <button type="button" className="btn" onClick={loadLogs} disabled={logsBusy}>{logsBusy ? 'Loading…' : logs ? 'Refresh' : 'Show save problems'}</button>
-      {logs && (logs.length === 0 ? <p>No problems reported yet.</p> : (
-        <div style={{ overflowX: 'auto', marginTop: 8 }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead><tr style={{ textAlign: 'left' }}><th>When</th><th>ARN / employee</th><th>What</th><th>Details</th><th>Device</th></tr></thead>
-            <tbody>
-              {logs.map((l, i) => (
-                <tr key={i} style={{ borderTop: '1px solid #ddd', verticalAlign: 'top' }}>
-                  <td>{new Date(l.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</td>
-                  <td>{l.id}</td>
-                  <td>{l.stage === 'save-failed' ? 'Save failed' : l.stage === 'save-recovered' ? 'Saved after retry' : l.stage === 'create-failed' ? 'Could not create' : l.stage}</td>
-                  <td>{[l.detail, l.which && `${l.which}${l.kb ? ` ${l.kb} KB` : ''}`, ...l.reasons].filter(Boolean).join(' · ')}</td>
-                  <td style={{ fontSize: 12 }}>{l.online ? '' : 'offline · '}{l.connection ? `${l.connection} · ` : ''}{l.ua}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            {shown.length === 0 ? <div className="ad-empty">No distributors match these filters.</div> : (
+              <>
+                <div className="ad-tw">
+                  <table className="ad-t">
+                    <thead><tr><th>ARN / employee</th><th>Name</th><th>RM</th><th>City</th><th>Pincode</th><th>Address</th><th>Last saved</th><th>Calendar</th><th>Photo</th></tr></thead>
+                    <tbody>
+                      {shown.slice(pg * PAGE, (pg + 1) * PAGE).map((r) => (
+                        <tr key={r.key}>
+                          <td className="nowrap"><code>{r.id}</code></td>
+                          <td className="strong">{r.name || <span className="mute">—</span>}</td>
+                          <td className="nowrap">{r.rm || <span className="ad-pill mute">Not filed</span>}</td>
+                          <td>{r.city || <span className="mute">—</span>}</td>
+                          <td className="nowrap">{r.pincode || <span className="mute">—</span>}</td>
+                          <td className="addr" title={r.address}>{r.address || '—'}</td>
+                          <td className="nowrap mute" title={ist(r.updated)}>{istShort(r.updated)}</td>
+                          <td className="nowrap"><button type="button" className="ad-link" onClick={() => void single(r.key)}>Open</button> <span className="mute">{mb(r.size)}</span></td>
+                          <td className="nowrap">{r.photoKey ? <button type="button" className="ad-link" onClick={() => void single(r.photoKey)}>Open</button> : <span className="ad-pill warn">Missing</span>}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {pages > 1 && (
+                  <div className="ad-pager">
+                    <span>Showing {pg * PAGE + 1}–{Math.min((pg + 1) * PAGE, shown.length)} of {shown.length.toLocaleString('en-IN')}</span>
+                    <div className="ad-btns">
+                      <button type="button" className="ad-btn sm" disabled={pg === 0} onClick={() => setPage(pg - 1)}>← Previous</button>
+                      <span style={{ alignSelf: 'center' }}>Page {pg + 1} of {pages}</span>
+                      <button type="button" className="ad-btn sm" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>Next →</button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
+        {tab === 'problems' && (
+          <section className="ad-card">
+            <div className="ad-card-h">
+              <div>
+                <h2>Save problems</h2>
+                <p>Failed or retried saves and calendar-creation errors reported by people&apos;s phones, newest first. A phone with no internet at all can&apos;t send its report.</p>
+              </div>
+              <button type="button" className="ad-btn sm" onClick={() => void loadLogs()} disabled={logsBusy}>{logsBusy ? 'Loading…' : '↻ Refresh'}</button>
+            </div>
+            {!logs ? <div className="ad-loading" style={{ minHeight: 160 }}><span className="ad-spin" /> Loading…</div> : logs.length === 0 ? <div className="ad-empty">No problems reported. 🎉</div> : (
+              <div className="ad-tw">
+                <table className="ad-t">
+                  <thead><tr><th>When (IST)</th><th>ARN / employee</th><th>What</th><th>Details</th><th>Device</th></tr></thead>
+                  <tbody>
+                    {logs.map((l, i) => (
+                      <tr key={i} style={{ verticalAlign: 'top' }}>
+                        <td className="nowrap mute">{istShort(l.at)}</td>
+                        <td className="nowrap"><code>{l.id}</code></td>
+                        <td className="nowrap">
+                          {l.stage === 'save-failed' ? <span className="ad-pill err">Save failed</span> : l.stage === 'save-recovered' ? <span className="ad-pill ok">Saved after retry</span> : l.stage === 'create-failed' ? <span className="ad-pill err">Could not create</span> : <span className="ad-pill mute">{l.stage}</span>}
+                        </td>
+                        <td>{[l.detail, l.which && `${l.which}${l.kb ? ` ${l.kb} KB` : ''}`, ...l.reasons].filter(Boolean).join(' · ')}</td>
+                        <td className="mute" style={{ fontSize: 12, maxWidth: 360 }}>{l.online ? '' : 'offline · '}{l.connection ? `${l.connection} · ` : ''}{l.ua}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+
+        {tab === 'database' && (
+          <section className="ad-card">
+            <div className="ad-card-h">
+              <div>
+                <h2>Cloudflare D1 database</h2>
+                <p>Copies every entry (same columns as the Excel export) into the D1 database. Safe to run again: it only updates rows that changed.</p>
+              </div>
+            </div>
+            <div className="ad-pad" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+              <button type="button" className="ad-btn primary" disabled={dbBusy} onClick={async () => {
+                setDbBusy(true);
+                setDbMsg('');
+                try { const r = await fetch('/api/admin/sync-db', { method: 'POST' }); const j = await r.json(); setDbMsg(r.ok ? `✓ Done: ${j.synced} entries in the database.` : `Failed: ${j.error}`); } catch (e) { setDbMsg(`Failed: ${e}`); } finally { setDbBusy(false); }
+              }}>{dbBusy ? 'Syncing…' : 'Sync to database'}</button>
+              {dbMsg && <span className={`ad-pill ${dbMsg.startsWith('✓') ? 'ok' : 'err'}`} style={{ fontSize: 13, padding: '4px 10px' }}>{dbMsg}</span>}
+            </div>
+          </section>
+        )}
+      </main>
+
+      {job && (
+        <div className="ad-toast" role="status" aria-live="polite">
+          <b>Zipping {job.title}</b>
+          <div className="bar"><i style={{ width: `${job.total ? (job.done / job.total) * 100 : 0}%` }} /></div>
+          <small>{job.done} of {job.total} files · keep this tab open</small>
         </div>
-      ))}
-    </main>
+      )}
+    </div>
   );
 }
