@@ -256,9 +256,8 @@ export default function AdminClient() {
                 <button type="button" aria-pressed={format === 'tif'} onClick={() => setFormat('tif')} title="Lossless, 300 ppi, for print">TIFF</button>
               </div>
             )}
-            {canSaveFile() && <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={() => void saveAllOneZip()} title="One zip with everything, written straight to disk (no 60-file limit).">📦 Save all {shown.length.toLocaleString('en-IN')} as ONE zip</button>}
-            {canPickFolder() && <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={() => void saveAllToFolder()} title="Pick a folder; files are saved as RM/City/file, no zip, no limit. Run again on the same folder to resume.">📁 Save all {shown.length.toLocaleString('en-IN')} into a folder</button>}
-            <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={downloadAll}>⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : 'zip'})</button>
+            {canSaveFile() && <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={() => void saveAllOneZip()} title="One zip with everything, written straight to disk (no 60-file limit).">⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : 'zip'})</button>}
+            {!canSaveFile() && <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={downloadAll}>⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : 'zip'})</button>}
           </div>
 
           {shown.length === 0 ? (
