@@ -8,7 +8,7 @@ import { TIFF_ZIP_MAX, UNFILED, jpegToTiff, sign, tifName, zipFiles, zipPath } f
 import './admin.css';
 
 /** Design-team view: two lists only. (Printer downloads, save problems and the database sync live at /admin/ops.) */
-type Tab = 'photos' | 'nophoto';
+type Tab = 'photos' | 'nophoto' | 'all';
 type Portal = '' | 'mfd' | 'employee';
 type Job = { title: string; done: number; total: number };
 
@@ -52,7 +52,7 @@ export default function AdminClient() {
 
   const withPhoto = useMemo(() => rows.filter((r) => r.photoKey), [rows]);
   const noPhoto = useMemo(() => rows.filter((r) => !r.photoKey), [rows]);
-  const base = tab === 'photos' ? withPhoto : noPhoto;
+  const base = tab === 'photos' ? withPhoto : tab === 'all' ? rows : noPhoto;
 
   const rmList = useMemo(() => [...new Set(base.map((r) => r.rm || UNFILED))].sort((a, b) => (a === UNFILED ? 1 : b === UNFILED ? -1 : a.localeCompare(b))), [base]);
   const needle = q.trim().toLowerCase();
@@ -146,9 +146,9 @@ export default function AdminClient() {
     }
   }
   const downloadAll = () => {
-    const tif = tab === 'nophoto' && format === 'tif';
+    const tif = tab !== 'photos' && format === 'tif';
     if (tif && shown.length > TIFF_ZIP_MAX) { setMsg(`A TIFF zip can hold up to ${TIFF_ZIP_MAX} calendars at a time (each is about 10 MB). Narrow it with the RM filter or search, then download again.`); return; }
-    const kind = tab === 'photos' ? 'photos' : 'calendars-no-photo';
+    const kind = tab === 'photos' ? 'photos' : tab === 'all' ? 'calendars-all' : 'calendars-no-photo';
     const entries = sorted.map((r) => { const key = tab === 'photos' ? r.photoKey : r.key; return { key, path: zipPath(r, key) }; });
     void run(tab === 'photos' ? 'photos' : 'calendars', entries.length, (p) => zipFiles(entries, p, tif ? 'tif' : 'jpg'), `helios-${year}-${kind}${tif ? '-tiff' : ''}-${tag}${new Date().toISOString().slice(0, 10)}.zip`);
   };
@@ -179,6 +179,7 @@ export default function AdminClient() {
           <nav className="ad-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={tab === 'photos'} className="ad-tab" onClick={() => setTab('photos')}>Users&apos; photos<span className="ct">{withPhoto.length}</span></button>
             <button type="button" role="tab" aria-selected={tab === 'nophoto'} className="ad-tab" onClick={() => setTab('nophoto')}>Calendars without a photo file<span className="ct">{noPhoto.length}</span></button>
+            <button type="button" role="tab" aria-selected={tab === 'all'} className="ad-tab" onClick={() => setTab('all')}>All finished calendars<span className="ct">{rows.length}</span></button>
           </nav>
         </div>
       </header>
@@ -191,8 +192,8 @@ export default function AdminClient() {
         <section className="ad-card">
           <div className="ad-card-h">
             <div>
-              <h2>{tab === 'photos' ? 'Photos users placed in their calendar' : 'Calendars of users whose photo could not be saved'}</h2>
-              <p>{tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : 'The finished calendar for each person whose profile photo was not stored. Click a calendar to open it full size.'}</p>
+              <h2>{tab === 'photos' ? 'Photos users placed in their calendar' : tab === 'all' ? 'All finished calendars' : 'Calendars of users whose photo could not be saved'}</h2>
+              <p>{tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : tab === 'all' ? 'Every finished calendar, new design with bleed and crop marks. Click one to open it full size. Use the RM filter to download in smaller zips.' : 'The finished calendar for each person whose profile photo was not stored. Click a calendar to open it full size.'}</p>
             </div>
           </div>
 
@@ -210,13 +211,13 @@ export default function AdminClient() {
             {filtered && <button type="button" className="ad-link" onClick={() => { setQ(''); setRm(''); setPortal(''); }}>Clear filters</button>}
             <div className="ad-spacer" />
             <span className="ad-count">{shown.length.toLocaleString('en-IN')} {noun}</span>
-            {tab === 'nophoto' && (
+            {tab !== 'photos' && (
               <div className="ad-seg" role="group" aria-label="File format">
                 <button type="button" aria-pressed={format === 'jpg'} onClick={() => setFormat('jpg')}>JPEG</button>
                 <button type="button" aria-pressed={format === 'tif'} onClick={() => setFormat('tif')} title="Lossless, 300 ppi, for print">TIFF</button>
               </div>
             )}
-            <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={downloadAll}>⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab === 'nophoto' && format === 'tif' ? 'TIFF zip' : 'zip'})</button>
+            <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={downloadAll}>⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : 'zip'})</button>
           </div>
 
           {shown.length === 0 ? (
