@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { drawCalendar, loadImage } from '@/lib/calendar';
-import { CROP_MAX_W, MIN_SHARP_W, arnFromFileName, cropRect, defaultPy } from '@/lib/crop';
+import { CROP_MAX_W, MIN_SHARP_W, idFromFileName, cropRect, defaultPy } from '@/lib/crop';
 import { canvasToJpeg, photoToJpeg } from '@/lib/export';
 import { calendarKey, placeOf } from '@/lib/folders';
+import { employeeEmail, isEmployeeId } from '@/lib/auth';
 import type { AdminRow } from '../../api/admin/list/route';
 
 const TRIES = 3;
@@ -132,17 +133,17 @@ export default function ManualEntries({ token, running, setRunning }: { token: s
     const skip: string[] = [];
     const seen = new Set(items.map((i) => i.id));
     for (const f of Array.from(files)) {
-      const id = arnFromFileName(f.name);
-      if (!id) { skip.push(`${f.name} (no ARN in the file name)`); continue; }
+      const id = idFromFileName(f.name);
+      if (!id) { skip.push(`${f.name} (no ARN or helioscapital.in email in the file name)`); continue; }
       if (seen.has(id)) { skip.push(`${f.name} (a second file for ${id})`); continue; }
       seen.add(id);
       const src = URL.createObjectURL(f);
       const img = await loadImage(src);
       next.push({ id, fileName: f.name, src, img, zoom: 1, px: 0.5, py: img ? defaultPy(img.naturalWidth, img.naturalHeight) : 0.5, state: 'ready', why: img ? undefined : 'file could not be read as a picture' });
     }
-    next.sort((a, b) => Number(a.id.slice(4)) - Number(b.id.slice(4)));
+    next.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
     setSkipped(skip);
-    setItems((cur) => [...cur, ...next].sort((a, b) => Number(a.id.slice(4)) - Number(b.id.slice(4))));
+    setItems((cur) => [...cur, ...next].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })));
     setSaved([]);
   };
 
@@ -177,12 +178,12 @@ export default function ManualEntries({ token, running, setRunning }: { token: s
 
   const placeFolder = (id: string) => {
     const p = placeOf(id);
-    return p ? { p, label: `${p.rm} / ${p.city} / ${p.pincode}` } : null;
+    return p ? { p, label: p.rm === 'Employees' ? 'Employees' : `${p.rm} / ${p.city} / ${p.pincode}` } : null;
   };
   const problem = (it: Item): string => {
     if (!it.img) return it.why ?? 'file could not be read';
     if (!placeOf(it.id)) return 'not in the BDM sheet, so there is no folder for it';
-    if (existing?.has(it.id) || existing?.has(`ARN-${it.id.slice(4).padStart(6, '0')}`)) return 'already has a calendar saved';
+    if (existing?.has(it.id) || (!isEmployeeId(it.id) && existing?.has(`ARN-${it.id.slice(4).padStart(6, '0')}`))) return 'already has a calendar saved';
     return '';
   };
   const sharp = (it: Item) => (it.img ? cropRect(it.img.naturalWidth, it.img.naturalHeight, it.zoom, it.px, it.py).w >= MIN_SHARP_W : true);
@@ -250,9 +251,9 @@ export default function ManualEntries({ token, running, setRunning }: { token: s
     <section className="ad-card">
       <div className="ad-card-h">
         <div>
-          <h2>Add missed entries (new distributors)</h2>
+          <h2>Add missed entries (new distributors and employees)</h2>
           <p>
-            Pick the photo files (the file name must contain the ARN, like <b>ARN-25839.jpeg</b>). Each one is filed under its RM, city and pincode from the BDM sheet,
+            Pick the photo files (the file name must contain the ARN, like <b>ARN-25839.jpeg</b>, or for an employee the work email, like <b>vedika_dhuri@helioscapital.in.jpg</b>). Each one is filed under its RM, city and pincode from the BDM sheet,
             made into a calendar on the new design and added to the database. Check every preview and drag the photo to frame the face before saving. Nothing is saved until you press Save.
           </p>
         </div>
@@ -287,7 +288,7 @@ export default function ManualEntries({ token, running, setRunning }: { token: s
                   </label>
                 </div>
                 <div style={{ flex: '1 1 260px', minWidth: 240 }}>
-                  <h3 style={{ margin: '0 0 4px' }}>{it.id}{f?.p.name ? ` · ${f.p.name}` : ''}</h3>
+                  <h3 style={{ margin: '0 0 4px' }}>{isEmployeeId(it.id) ? employeeEmail(it.id) : it.id}{f?.p.name ? ` · ${f.p.name}` : ''}</h3>
                   <div style={{ fontSize: 13, color: '#5b5750' }}>{f ? `Goes to: ${f.label}` : 'Not in the BDM sheet'}</div>
                   <div style={{ fontSize: 13, color: '#5b5750' }}>File: {it.fileName}{it.img ? ` · ${it.img.naturalWidth}×${it.img.naturalHeight}` : ''}</div>
                   {rmPending && <div style={{ fontSize: 13, color: '#9a5b00', marginTop: 4 }}>RM is &quot;Pending&quot; in the sheet, so this is filed under Pending until the RM is known.</div>}

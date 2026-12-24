@@ -1,3 +1,4 @@
+import { normaliseEmployeeEmail } from '@/lib/auth';
 /** The calendar's photo is a 4:3 picture; a person's file is cut to that shape here. */
 export const CROP_ASPECT = 4 / 3;
 /** Widest stored photo (same cap as photoToJpeg). */
@@ -27,4 +28,14 @@ export const defaultPy = (natW: number, natH: number) => (natH > natW ? 0.2 : 0.
 export function arnFromFileName(name: string): string {
   const m = name.match(/ARN[\s_-]*0*([1-9]\d{2,7})(?!\d)/i);
   return m ? `ARN-${m[1]}` : '';
+}
+
+/** The id for a photo file: an ARN in the name, else a corporate email in the name ("vedika_dhuri@helioscapital.in.jpg") as EMP-<name>_at_<domain>, or ''. */
+export function idFromFileName(name: string): string {
+  const arn = arnFromFileName(name);
+  if (arn) return arn;
+  const m = name.match(/[A-Za-z0-9][A-Za-z0-9._+-]*@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+  if (!m) return '';
+  const trimmed = m[0].replace(/(\.(jpe?g|png|webp|heic))+$/i, '');
+  return normaliseEmployeeEmail(trimmed) ?? '';
 }

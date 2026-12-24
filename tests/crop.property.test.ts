@@ -33,3 +33,14 @@ describe('arnFromFileName', () => {
     expect(arnFromFileName('ARN-12.jpg')).toBe('');
   });
 });
+
+import { idFromFileName } from '@/lib/crop';
+describe('idFromFileName', () => {
+  it('reads an ARN first, then a corporate email, else nothing', () => {
+    expect(idFromFileName('ARN-25839.jpeg')).toBe('ARN-25839');
+    expect(idFromFileName('vedika_dhuri@helioscapital.in.jpg')).toBe('EMP-vedika_dhuri_at_helioscapital.in');
+    expect(idFromFileName('Priya_Singh@HelioScapital.in.png')).toBe('EMP-priya_singh_at_helioscapital.in');
+    expect(idFromFileName('someone@gmail.com.jpg')).toBe('');
+    expect(idFromFileName('Vedika D.jpg')).toBe('');
+  });
+});
