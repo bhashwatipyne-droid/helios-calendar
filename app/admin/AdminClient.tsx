@@ -8,7 +8,6 @@ import { displayLabel, isEmployeeId } from '@/lib/auth';
 import type { AdminRow } from '../api/admin/list/route';
 import './admin.css';
 
-const BATCH = 50;
 const PAGE = 100;
 const UNFILED = 'Not filed yet (old files)';
 const DONE_KEY = 'helios-admin-downloaded';
@@ -18,7 +17,9 @@ const ist = (iso: string) => (iso ? new Date(iso).toLocaleString('en-IN', { time
 const istShort = (iso: string) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '—');
 const slug = (t: string) => t.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const zipPath = (r: AdminRow, key: string) => `${r.rm || UNFILED}/${r.city ? `${r.city}/` : ''}${key.split('/').pop()}`;
-const chunks = <T,>(list: T[]) => Array.from({ length: Math.ceil(list.length / BATCH) }, (_, i) => list.slice(i * BATCH, (i + 1) * BATCH));
+/** One zip per list, however long (no splitting into parts). */
+const chunks = <T,>(list: T[]) => (list.length ? [list] : []);
+const BIG_ZIP = 300; // files; above this the browser may run out of memory, so ask first
 const byPlace = (a: AdminRow, b: AdminRow) => (a.rm || UNFILED).localeCompare(b.rm || UNFILED) || a.city.localeCompare(b.city) || a.id.localeCompare(b.id);
 
 type Tab = 'printer' | 'people' | 'problems' | 'database';
@@ -260,7 +261,11 @@ export default function AdminClient() {
           const running = job?.label === label;
           const isDone = done.has(name);
           return (
-            <button key={label} type="button" className={`ad-btn sm${running ? ' run' : isDone ? ' done' : ''}`} disabled={!!job && !running} title={isDone ? `${name} — downloaded in this browser. Click to download again.` : `Download ${name}`} onClick={() => !job && run(part, label, t, name)}>
+            <button key={label} type="button" className={`ad-btn sm${running ? ' run' : isDone ? ' done' : ''}`} disabled={!!job && !running} title={isDone ? `${name} — downloaded in this browser. Click to download again.` : `Download ${name}`} onClick={() => {
+                if (job) return;
+                if (part.length > BIG_ZIP && !confirm(`This zip has ${part.length.toLocaleString('en-IN')} files (roughly ${gb(part.length * (totalSize / Math.max(rows.length, 1)))}). Very large zips can fail in the browser. Narrow it by RM or login first if it does.\n\nContinue?`)) return;
+                run(part, label, t, name);
+              }}>
               {running ? `${job.done}/${job.total}` : isDone ? '✓' : '↓'} {parts.length > 1 ? `Part ${i + 1} · ${part.length}` : `${part.length} ${part.length === 1 ? 'file' : 'files'}`}
             </button>
           );
@@ -348,7 +353,7 @@ export default function AdminClient() {
             <div className="ad-card-h">
               <div>
                 <h2>Download for the printer</h2>
-                <p>One zip per RM, foldered RM › City › Name_ARN.jpg. RMs with more than {BATCH} files are split into parts. A ✓ means that zip was already downloaded in this browser.</p>
+                <p>One zip per RM, foldered RM › City › Name_ARN.jpg. Each RM is a single zip. A ✓ means that zip was already downloaded in this browser.</p>
               </div>
               <div className="ad-count">{doneCount} of {totalParts} calendar zips downloaded</div>
             </div>
