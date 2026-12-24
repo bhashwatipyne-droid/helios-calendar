@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { saveBlob } from '@/lib/export';
 import { displayLabel, isEmployeeId } from '@/lib/auth';
+import { isNewDesign } from '@/lib/design';
 import type { AdminRow } from '../api/admin/list/route';
 import { TIFF_ZIP_MAX, UNFILED, jpegToTiff, sign, tifName, zipFiles, zipPath } from './zips';
 import './admin.css';
 
 /** Design-team view: two lists only. (Printer downloads, save problems and the database sync live at /admin/ops.) */
-type Tab = 'photos' | 'nophoto' | 'all';
+type Tab = 'photos' | 'nophoto' | 'new' | 'old';
 type Portal = '' | 'mfd' | 'employee';
 type Job = { title: string; done: number; total: number };
 
@@ -52,7 +53,9 @@ export default function AdminClient() {
 
   const withPhoto = useMemo(() => rows.filter((r) => r.photoKey), [rows]);
   const noPhoto = useMemo(() => rows.filter((r) => !r.photoKey), [rows]);
-  const base = tab === 'photos' ? withPhoto : tab === 'all' ? rows : noPhoto;
+  const newDesign = useMemo(() => rows.filter((r) => isNewDesign(r.updated)), [rows]);
+  const oldDesign = useMemo(() => rows.filter((r) => !isNewDesign(r.updated)), [rows]);
+  const base = tab === 'photos' ? withPhoto : tab === 'new' ? newDesign : tab === 'old' ? oldDesign : noPhoto;
 
   const rmList = useMemo(() => [...new Set(base.map((r) => r.rm || UNFILED))].sort((a, b) => (a === UNFILED ? 1 : b === UNFILED ? -1 : a.localeCompare(b))), [base]);
   const needle = q.trim().toLowerCase();
@@ -148,7 +151,7 @@ export default function AdminClient() {
   const downloadAll = () => {
     const tif = tab !== 'photos' && format === 'tif';
     if (tif && shown.length > TIFF_ZIP_MAX) { setMsg(`A TIFF zip can hold up to ${TIFF_ZIP_MAX} calendars at a time (each is about 10 MB). Narrow it with the RM filter or search, then download again.`); return; }
-    const kind = tab === 'photos' ? 'photos' : tab === 'all' ? 'calendars-all' : 'calendars-no-photo';
+    const kind = tab === 'photos' ? 'photos' : tab === 'new' ? 'calendars-new-design' : tab === 'old' ? 'calendars-old-design' : 'calendars-no-photo';
     const entries = sorted.map((r) => { const key = tab === 'photos' ? r.photoKey : r.key; return { key, path: zipPath(r, key) }; });
     void run(tab === 'photos' ? 'photos' : 'calendars', entries.length, (p) => zipFiles(entries, p, tif ? 'tif' : 'jpg'), `helios-${year}-${kind}${tif ? '-tiff' : ''}-${tag}${new Date().toISOString().slice(0, 10)}.zip`);
   };
@@ -179,7 +182,8 @@ export default function AdminClient() {
           <nav className="ad-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={tab === 'photos'} className="ad-tab" onClick={() => setTab('photos')}>Users&apos; photos<span className="ct">{withPhoto.length}</span></button>
             <button type="button" role="tab" aria-selected={tab === 'nophoto'} className="ad-tab" onClick={() => setTab('nophoto')}>Calendars without a photo file<span className="ct">{noPhoto.length}</span></button>
-            <button type="button" role="tab" aria-selected={tab === 'all'} className="ad-tab" onClick={() => setTab('all')}>All finished calendars<span className="ct">{rows.length}</span></button>
+            <button type="button" role="tab" aria-selected={tab === 'new'} className="ad-tab" onClick={() => setTab('new')}>Calendars · new design<span className="ct">{newDesign.length}</span></button>
+            <button type="button" role="tab" aria-selected={tab === 'old'} className="ad-tab" onClick={() => setTab('old')}>Calendars · old design<span className="ct">{oldDesign.length}</span></button>
           </nav>
         </div>
       </header>
@@ -192,8 +196,8 @@ export default function AdminClient() {
         <section className="ad-card">
           <div className="ad-card-h">
             <div>
-              <h2>{tab === 'photos' ? 'Photos users placed in their calendar' : tab === 'all' ? 'All finished calendars' : 'Calendars of users whose photo could not be saved'}</h2>
-              <p>{tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : tab === 'all' ? 'Every finished calendar, new design with bleed and crop marks. Click one to open it full size. Use the RM filter to download in smaller zips.' : 'The finished calendar for each person whose profile photo was not stored. Click a calendar to open it full size.'}</p>
+              <h2>{tab === 'photos' ? 'Photos users placed in their calendar' : tab === 'new' ? 'Finished calendars on the new design' : tab === 'old' ? 'Finished calendars on the old design' : 'Calendars of users whose photo could not be saved'}</h2>
+              <p>{tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : tab === 'new' ? 'New design, 2195 × 2795 with 4 mm bleed and crop marks. Click one to open it full size. Use the RM filter to download in smaller zips.' : tab === 'old' ? 'Saved before the design change: 2101 × 2701, no bleed or crop marks. Kept separate so they are not mixed into print files.' : 'The finished calendar for each person whose profile photo was not stored. Click a calendar to open it full size.'}</p>
             </div>
           </div>
 

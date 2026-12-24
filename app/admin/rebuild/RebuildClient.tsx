@@ -3,14 +3,13 @@
 import { useCallback, useRef, useState } from 'react';
 import { drawCalendar, loadImage } from '@/lib/calendar';
 import { canvasToJpeg, saveBlob } from '@/lib/export';
+import { NEW_DESIGN_AT } from '@/lib/design';
 import { backupKeyOf } from '@/lib/folders';
 import { photoFromOldCalendar } from '@/lib/rescue';
 import type { AdminRow } from '../../api/admin/list/route';
 import { jpegToTiff, sign } from '../zips';
 import '../admin.css';
 
-/** Calendars saved before this moment have the old artwork (no bleed, no crop marks). Anything saved after it is already new. */
-const NEW_DESIGN_AT = Date.parse('2026-12-24T09:30:00Z');
 const CONCURRENCY = 2;
 const TRIES = 3;
 

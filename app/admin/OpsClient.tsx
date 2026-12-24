@@ -6,6 +6,7 @@ import { saveBlob } from '@/lib/export';
 import { holeFor } from '@/lib/calendar';
 import { displayLabel, isEmployeeId } from '@/lib/auth';
 import type { AdminRow } from '../api/admin/list/route';
+import { isNewDesign } from '@/lib/design';
 import { TIFF_ZIP_MAX, jpegToTiff, tifName } from './zips';
 import './admin.css';
 
@@ -50,6 +51,7 @@ export default function OpsClient() {
   // Printer tab
   const [rmQ, setRmQ] = useState('');
   const [hideDone, setHideDone] = useState(false);
+  const [design, setDesign] = useState<'new' | 'old'>('new'); // printer tab: which calendars the zips hold
   const [fmt, setFmt] = useState<'jpg' | 'tif'>('jpg'); // printer tab: calendar zips as JPEG or TIFF
   const [done, setDone] = useState<Set<string>>(new Set());
 
@@ -302,6 +304,7 @@ export default function OpsClient() {
 
   const rmShown = rmList.filter((rm) => {
     if (rmQ && !rm.toLowerCase().includes(rmQ.trim().toLowerCase())) return false;
+    if (!(byRm.get(rm) ?? []).some((r) => isNewDesign(r.updated) === (design === 'new'))) return false;
     if (!hideDone) return true;
     const list = byRm.get(rm) ?? [];
     const names = [...chunks(list).map((_, i, a) => `helios-${year}-${slug(rm)}${a.length > 1 ? `-part${i + 1}of${a.length}` : ''}-jpegs.zip`)];
@@ -376,6 +379,10 @@ export default function OpsClient() {
                 <button type="button" aria-pressed={!hideDone} onClick={() => setHideDone(false)}>All RMs</button>
                 <button type="button" aria-pressed={hideDone} onClick={() => setHideDone(true)}>Still to download</button>
               </div>
+              <div className="ad-seg" role="group" aria-label="Design">
+                <button type="button" aria-pressed={design === 'new'} onClick={() => setDesign('new')}>New design</button>
+                <button type="button" aria-pressed={design === 'old'} onClick={() => setDesign('old')} title="Saved before the design change: no bleed, no crop marks">Old design</button>
+              </div>
               <div className="ad-seg" role="group" aria-label="Calendar format">
                 <button type="button" aria-pressed={fmt === 'jpg'} onClick={() => setFmt('jpg')}>JPEG</button>
                 <button type="button" aria-pressed={fmt === 'tif'} onClick={() => setFmt('tif')} title={`Lossless, 300 ppi. Zips hold up to ${TIFF_ZIP_MAX} calendars each (about 10 MB per file).`}>TIFF</button>
@@ -389,14 +396,14 @@ export default function OpsClient() {
                   <thead><tr><th>RM</th><th className="num">Calendars</th><th>Calendar {fmt === 'tif' ? 'TIFF' : 'JPEG'} zips</th><th className="num">Photos</th><th>Photo zips</th></tr></thead>
                   <tbody>
                     {rmShown.map((rm) => {
-                      const list = byRm.get(rm) ?? [];
+                      const list = (byRm.get(rm) ?? []).filter((r) => isNewDesign(r.updated) === (design === 'new'));
                       const wp = list.filter((r) => r.photoKey);
                       const missing = list.length - wp.length;
                       return (
                         <tr key={rm}>
                           <td className="strong">{rm}</td>
                           <td className="num">{list.length}</td>
-                          <td><ZipButtons parts={fmt === 'tif' ? chunksOf(list, TIFF_ZIP_MAX) : chunks(list)} kind={fmt === 'tif' ? 'tiffs' : 'jpegs'} base={slug(rm)} title={`${rm} · calendars`} run={runZip('calendar', fmt)} /></td>
+                          <td><ZipButtons parts={fmt === 'tif' ? chunksOf(list, TIFF_ZIP_MAX) : chunks(list)} kind={`${fmt === 'tif' ? 'tiffs' : 'jpegs'}${design === 'old' ? '-old-design' : ''}`} base={slug(rm)} title={`${rm} · calendars`} run={runZip('calendar', fmt)} /></td>
                           <td className="num nowrap">{wp.length}{missing > 0 && <> <span className="ad-pill warn" title="These have no stored photo file">{missing} missing</span></>}</td>
                           <td><ZipButtons parts={chunks(wp)} kind="photos" base={slug(rm)} title={`${rm} · photos`} run={runZip('photo')} /></td>
                         </tr>
