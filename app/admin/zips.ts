@@ -1,5 +1,6 @@
 import { zipSync } from 'fflate';
 import { holeFor } from '@/lib/calendar';
+import { encodeTiff } from '@/lib/tiff';
 import type { AdminRow } from '../api/admin/list/route';
 
 export const UNFILED = 'Not filed yet (old files)';
@@ -17,8 +18,30 @@ export async function sign(keys: string[]) {
   return out;
 }
 
+/** Most TIFFs one zip may hold: each is about 8-15 MB and the browser builds the zip in memory. */
+export const TIFF_ZIP_MAX = 60;
+export const tifName = (name: string) => name.replace(/\.jpe?g$/i, '.tif');
+
+/** Decodes a JPEG and re-encodes it as a lossless 300 ppi TIFF (same pixels, no further quality loss). */
+export async function jpegToTiff(jpeg: Blob): Promise<Uint8Array> {
+  const bmp = await createImageBitmap(jpeg);
+  const c = document.createElement('canvas');
+  c.width = bmp.width;
+  c.height = bmp.height;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  if (!x) throw new Error('canvas');
+  x.drawImage(bmp, 0, 0);
+  bmp.close();
+  const { data } = x.getImageData(0, 0, c.width, c.height);
+  const rgb = new Uint8Array(c.width * c.height * 3);
+  for (let i = 0, j = 0; i < data.length; i += 4, j += 3) { rgb[j] = data[i]; rgb[j + 1] = data[i + 1]; rgb[j + 2] = data[i + 2]; }
+  const out = encodeTiff(rgb, c.width, c.height);
+  c.width = c.height = 0;
+  return out;
+}
+
 /** Downloads each file (a few at a time) and zips them. `path` is where each sits inside the zip. */
-export async function zipFiles(entries: { key: string; path: string }[], onProgress: (done: number) => void): Promise<Blob> {
+export async function zipFiles(entries: { key: string; path: string }[], onProgress: (done: number) => void, format: 'jpg' | 'tif' = 'jpg'): Promise<Blob> {
   const pathOf = new Map(entries.map((e) => [e.key, e.path]));
   const files: Record<string, Uint8Array> = {};
   const urls = await sign(entries.map((e) => e.key));
@@ -26,11 +49,13 @@ export async function zipFiles(entries: { key: string; path: string }[], onProgr
   const one = async ({ key, url }: { key: string; url: string }) => {
     const res = await fetch(url);
     if (!res.ok) throw new Error(key);
-    files[pathOf.get(key) ?? key] = new Uint8Array(await res.arrayBuffer());
+    const path = pathOf.get(key) ?? key;
+    if (format === 'tif') files[tifName(path)] = await jpegToTiff(await res.blob());
+    else files[path] = new Uint8Array(await res.arrayBuffer());
     onProgress(++n);
   };
-  for (let i = 0; i < urls.length; i += 4) await Promise.all(urls.slice(i, i + 4).map(one));
-  return new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: 'application/zip' }); // JPEGs are already compressed
+  for (let i = 0; i < urls.length; i += format === 'tif' ? 2 : 4) await Promise.all(urls.slice(i, i + (format === 'tif' ? 2 : 4)).map(one));
+  return new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: 'application/zip' }); // JPEGs and deflated TIFFs are already compressed
 }
 
 /**

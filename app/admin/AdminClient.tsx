@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { saveBlob } from '@/lib/export';
 import { displayLabel, isEmployeeId } from '@/lib/auth';
 import type { AdminRow } from '../api/admin/list/route';
-import { UNFILED, sign, zipFiles, zipPath } from './zips';
+import { TIFF_ZIP_MAX, UNFILED, jpegToTiff, sign, tifName, zipFiles, zipPath } from './zips';
 import './admin.css';
 
 /** Design-team view: two lists only. (Printer downloads, save problems and the database sync live at /admin/ops.) */
@@ -28,6 +28,7 @@ export default function AdminClient() {
   const [q, setQ] = useState('');
   const [rm, setRm] = useState('');
   const [portal, setPortal] = useState<Portal>('');
+  const [format, setFormat] = useState<'jpg' | 'tif'>('jpg'); // calendars tab: what Download gives
   const [shownCount, setShownCount] = useState(0);
   const sentinel = useRef<HTMLDivElement | null>(null);
   const [urls, setUrls] = useState<Record<string, string>>({});
@@ -113,12 +114,16 @@ export default function AdminClient() {
       setMsg('Could not open the file. Please retry.');
     }
   }
-  async function saveOne(key: string, name: string) {
+  async function saveOne(key: string, name: string, asTiff = false) {
     try {
       const [u] = await sign([key]);
       const res = await fetch(u.url);
       if (!res.ok) throw new Error('get');
-      saveBlob(await res.blob(), name);
+      if (asTiff) {
+        setMsg('Making the TIFF…');
+        saveBlob(new Blob([(await jpegToTiff(await res.blob())) as BlobPart], { type: 'image/tiff' }), tifName(name));
+        setMsg('');
+      } else saveBlob(await res.blob(), name);
     } catch {
       setMsg('Could not download that file. Please retry.');
     }
@@ -141,9 +146,11 @@ export default function AdminClient() {
     }
   }
   const downloadAll = () => {
+    const tif = tab === 'nophoto' && format === 'tif';
+    if (tif && shown.length > TIFF_ZIP_MAX) { setMsg(`A TIFF zip can hold up to ${TIFF_ZIP_MAX} calendars at a time (each is about 10 MB). Narrow it with the RM filter or search, then download again.`); return; }
     const kind = tab === 'photos' ? 'photos' : 'calendars-no-photo';
     const entries = sorted.map((r) => { const key = tab === 'photos' ? r.photoKey : r.key; return { key, path: zipPath(r, key) }; });
-    void run(tab === 'photos' ? 'photos' : 'calendars', entries.length, (p) => zipFiles(entries, p), `helios-${year}-${kind}-${tag}${new Date().toISOString().slice(0, 10)}.zip`);
+    void run(tab === 'photos' ? 'photos' : 'calendars', entries.length, (p) => zipFiles(entries, p, tif ? 'tif' : 'jpg'), `helios-${year}-${kind}${tif ? '-tiff' : ''}-${tag}${new Date().toISOString().slice(0, 10)}.zip`);
   };
 
   // ---------- Render ----------
@@ -203,7 +210,13 @@ export default function AdminClient() {
             {filtered && <button type="button" className="ad-link" onClick={() => { setQ(''); setRm(''); setPortal(''); }}>Clear filters</button>}
             <div className="ad-spacer" />
             <span className="ad-count">{shown.length.toLocaleString('en-IN')} {noun}</span>
-            <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={downloadAll}>⬇ Download all {shown.length.toLocaleString('en-IN')} (zip)</button>
+            {tab === 'nophoto' && (
+              <div className="ad-seg" role="group" aria-label="File format">
+                <button type="button" aria-pressed={format === 'jpg'} onClick={() => setFormat('jpg')}>JPEG</button>
+                <button type="button" aria-pressed={format === 'tif'} onClick={() => setFormat('tif')} title="Lossless, 300 ppi, for print">TIFF</button>
+              </div>
+            )}
+            <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={downloadAll}>⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab === 'nophoto' && format === 'tif' ? 'TIFF zip' : 'zip'})</button>
           </div>
 
           {shown.length === 0 ? (
@@ -242,7 +255,7 @@ export default function AdminClient() {
                     <span className="acts">
                       <button type="button" className="ad-link" onClick={() => void open(r.key)}>Open</button>
                       <span className="mute"> · </span>
-                      <button type="button" className="ad-link" onClick={() => void saveOne(r.key, r.key.split('/').pop() ?? `${r.id}.jpg`)}>Download</button>
+                      <button type="button" className="ad-link" onClick={() => void saveOne(r.key, r.key.split('/').pop() ?? `${r.id}.jpg`, format === 'tif')}>Download{format === 'tif' ? ' TIFF' : ''}</button>
                     </span>
                   </figcaption>
                 </figure>
