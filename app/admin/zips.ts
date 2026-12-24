@@ -145,3 +145,82 @@ export async function saveToFolder(root: DirHandle, entries: { key: string; path
   }
   return { skipped };
 }
+
+type FileSink = { write(d: BlobPart): Promise<void>; close(): Promise<void> };
+type SaveHandle = { createWritable(): Promise<FileSink> };
+export const canSaveFile = () => typeof window !== 'undefined' && 'showSaveFilePicker' in window;
+export const pickZipFile = (name: string) => (window as unknown as { showSaveFilePicker(o: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }): Promise<SaveHandle> }).showSaveFilePicker({ suggestedName: name, types: [{ description: 'Zip', accept: { 'application/zip': ['.zip'] } }] });
+
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = (d: Uint8Array) => { let c = 0xffffffff; for (let i = 0; i < d.length; i++) c = CRC[(c ^ d[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+
+/**
+ * Streams everything into ONE zip file on disk (ZIP64, stored, so it can pass 4 GB). Only one batch of files is in memory at a time,
+ * so there is no 60-file limit. The zip is written straight to the file the user picked.
+ */
+export async function saveOneZip(handle: SaveHandle, entries: { key: string; path: string }[], onProgress: (done: number) => void, format: 'jpg' | 'tif' = 'jpg'): Promise<void> {
+  const out = await handle.createWritable();
+  const enc = new TextEncoder();
+  const pathOf = new Map(entries.map((e) => [e.key, e.path]));
+  const now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  const central: { name: Uint8Array; crc: number; size: number; offset: number }[] = [];
+  let offset = 0;
+  let n = 0;
+  const put = async (b: BlobPart, len: number) => { await out.write(b); offset += len; };
+  try {
+    for (let i = 0; i < entries.length; i += 50) {
+      const urls = await sign(entries.slice(i, i + 50).map((e) => e.key));
+      const par = format === 'tif' ? 2 : 4;
+      for (let j = 0; j < urls.length; j += par) {
+        const got = await Promise.all(urls.slice(j, j + par).map(async ({ key, url }) => {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(key);
+          const path = pathOf.get(key) ?? key;
+          const data = format === 'tif' ? await jpegToTiff(await res.blob()) : new Uint8Array(await res.arrayBuffer());
+          return { name: enc.encode((format === 'tif' ? tifName(path) : path).split('/').map(safe).join('/')), data };
+        }));
+        for (const { name, data } of got) {
+          const crc = crc32(data);
+          const h = new DataView(new ArrayBuffer(30));
+          h.setUint32(0, 0x04034b50, true); h.setUint16(4, 45, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+          h.setUint16(10, dosTime, true); h.setUint16(12, dosDate, true); h.setUint32(14, crc, true);
+          h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+          central.push({ name, crc, size: data.length, offset });
+          await put(h.buffer, 30);
+          await put(name as BlobPart, name.length);
+          await put(data as BlobPart, data.length);
+          onProgress(++n);
+        }
+      }
+    }
+    const cdStart = offset;
+    for (const e of central) {
+      const big = e.offset >= 0xffffffff;
+      const h = new DataView(new ArrayBuffer(46));
+      h.setUint32(0, 0x02014b50, true); h.setUint16(4, 45, true); h.setUint16(6, 45, true); h.setUint16(8, 0x0800, true); h.setUint16(10, 0, true);
+      h.setUint16(12, dosTime, true); h.setUint16(14, dosDate, true); h.setUint32(16, e.crc, true);
+      h.setUint32(20, e.size, true); h.setUint32(24, e.size, true); h.setUint16(28, e.name.length, true); h.setUint16(30, big ? 12 : 0, true);
+      h.setUint32(42, big ? 0xffffffff : e.offset, true);
+      await put(h.buffer, 46);
+      await put(e.name as BlobPart, e.name.length);
+      if (big) {
+        const x = new DataView(new ArrayBuffer(12));
+        x.setUint16(0, 1, true); x.setUint16(2, 8, true); x.setBigUint64(4, BigInt(e.offset), true);
+        await put(x.buffer, 12);
+      }
+    }
+    const cdSize = offset - cdStart;
+    const z = new DataView(new ArrayBuffer(56 + 20 + 22));
+    z.setUint32(0, 0x06064b50, true); z.setBigUint64(4, BigInt(44), true); z.setUint16(12, 45, true); z.setUint16(14, 45, true);
+    z.setBigUint64(24, BigInt(central.length), true); z.setBigUint64(32, BigInt(central.length), true); z.setBigUint64(40, BigInt(cdSize), true); z.setBigUint64(48, BigInt(cdStart), true);
+    z.setUint32(56, 0x07064b50, true); z.setBigUint64(64, BigInt(offset), true); z.setUint32(72, 1, true);
+    z.setUint32(76, 0x06054b50, true); z.setUint16(84, 0xffff, true); z.setUint16(86, 0xffff, true); z.setUint32(88, 0xffffffff, true); z.setUint32(92, 0xffffffff, true);
+    await put(z.buffer, z.byteLength);
+    await out.close();
+  } catch (e) {
+    try { await out.close(); } catch { /* ignore */ }
+    throw e;
+  }
+}

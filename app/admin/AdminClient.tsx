@@ -5,7 +5,7 @@ import { saveBlob } from '@/lib/export';
 import { displayLabel, isEmployeeId } from '@/lib/auth';
 import { isNewDesign } from '@/lib/design';
 import type { AdminRow } from '../api/admin/list/route';
-import { TIFF_ZIP_MAX, UNFILED, canPickFolder, jpegToTiff, pickFolder, saveToFolder, sign, tifName, zipFiles, zipPath } from './zips';
+import { TIFF_ZIP_MAX, UNFILED, canPickFolder, canSaveFile, jpegToTiff, pickFolder, pickZipFile, saveOneZip, saveToFolder, sign, tifName, zipFiles, zipPath } from './zips';
 import './admin.css';
 
 /** Design-team view: two lists only. (Printer downloads, save problems and the database sync live at /admin/ops.) */
@@ -165,9 +165,28 @@ export default function AdminClient() {
       setJob(null);
     }
   }
+  /** Everything into ONE zip written straight to disk (ZIP64), so no 60-file limit. */
+  async function saveAllOneZip() {
+    if (job) return;
+    const tif = tab !== 'photos' && format === 'tif';
+    const kind = tab === 'photos' ? 'photos' : tab === 'new' ? 'calendars-new-design' : 'calendars-old-design';
+    let handle;
+    try { handle = await pickZipFile(`helios-${year}-${kind}${tif ? '-tiff' : ''}-${tag}${new Date().toISOString().slice(0, 10)}.zip`); } catch { return; }
+    const entries = sorted.map((r) => { const key = tab === 'photos' ? r.photoKey : r.key; return { key, path: zipPath(r, key) }; });
+    setJob({ title: 'zip', done: 0, total: entries.length });
+    setMsg('');
+    try {
+      await saveOneZip(handle, entries, (done) => setJob((j) => (j ? { ...j, done } : j)), tif ? 'tif' : 'jpg');
+      setMsg(`Saved one zip with ${entries.length} files.`);
+    } catch (e) {
+      setMsg(`Stopped${e instanceof Error ? ` at ${e.message}` : ''}. The zip is incomplete; run it again.`);
+    } finally {
+      setJob(null);
+    }
+  }
   const downloadAll = () => {
     const tif = tab !== 'photos' && format === 'tif';
-    if (tif && shown.length > TIFF_ZIP_MAX) { setMsg(`A TIFF zip can hold up to ${TIFF_ZIP_MAX} calendars at a time (each is about 10 MB). Use “Save all into a folder” (Chrome) for everything at once, or narrow it with the RM filter.`); return; }
+    if (tif && shown.length > TIFF_ZIP_MAX) { setMsg(`A TIFF zip can hold up to ${TIFF_ZIP_MAX} calendars at a time (each is about 10 MB). Use “Save all as one zip” (Chrome) for everything at once, or narrow it with the RM filter.`); return; }
     const kind = tab === 'photos' ? 'photos' : tab === 'new' ? 'calendars-new-design' : 'calendars-old-design';
     const entries = sorted.map((r) => { const key = tab === 'photos' ? r.photoKey : r.key; return { key, path: zipPath(r, key) }; });
     void run(tab === 'photos' ? 'photos' : 'calendars', entries.length, (p) => zipFiles(entries, p, tif ? 'tif' : 'jpg'), `helios-${year}-${kind}${tif ? '-tiff' : ''}-${tag}${new Date().toISOString().slice(0, 10)}.zip`);
@@ -237,6 +256,7 @@ export default function AdminClient() {
                 <button type="button" aria-pressed={format === 'tif'} onClick={() => setFormat('tif')} title="Lossless, 300 ppi, for print">TIFF</button>
               </div>
             )}
+            {canSaveFile() && <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={() => void saveAllOneZip()} title="One zip with everything, written straight to disk (no 60-file limit).">📦 Save all {shown.length.toLocaleString('en-IN')} as ONE zip</button>}
             {canPickFolder() && <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={() => void saveAllToFolder()} title="Pick a folder; files are saved as RM/City/file, no zip, no limit. Run again on the same folder to resume.">📁 Save all {shown.length.toLocaleString('en-IN')} into a folder</button>}
             <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={downloadAll}>⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : 'zip'})</button>
           </div>
