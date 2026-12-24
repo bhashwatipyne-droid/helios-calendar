@@ -2,11 +2,11 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { drawCalendar, loadImage } from '@/lib/calendar';
-import { canvasToJpeg } from '@/lib/export';
+import { canvasToJpeg, saveBlob } from '@/lib/export';
 import { backupKeyOf } from '@/lib/folders';
 import { photoFromOldCalendar } from '@/lib/rescue';
 import type { AdminRow } from '../../api/admin/list/route';
-import { sign } from '../zips';
+import { jpegToTiff, sign } from '../zips';
 import '../admin.css';
 
 /** Calendars saved before this moment have the old artwork (no bleed, no crop marks). Anything saved after it is already new. */
@@ -31,7 +31,7 @@ export default function RebuildClient() {
   const [todo, setTodo] = useState<AdminRow[] | null>(null);
   const [todoOld, setTodoOld] = useState<AdminRow[]>([]);
   const [doneOld, setDoneOld] = useState(0);
-  const [preview, setPreview] = useState<{ row: AdminRow; url: string; error?: string }[]>([]);
+  const [preview, setPreview] = useState<{ row: AdminRow; url: string; blob?: Blob; error?: string }[]>([]);
   const [totals, setTotals] = useState({ withPhoto: 0, noPhoto: 0, already: 0 });
   const [done, setDone] = useState(0);
   const [fails, setFails] = useState<Fail[]>([]);
@@ -156,7 +156,7 @@ export default function RebuildClient() {
           const res = await fetch(url);
           if (!res.ok) throw new Error(`calendar HTTP ${res.status}`);
           const out = await rebuildFromOld(await res.blob());
-          setPreview((p) => [...p, { row, url: URL.createObjectURL(out) }]);
+          setPreview((p) => [...p, { row, url: URL.createObjectURL(out), blob: out }]);
         } catch (e) {
           setPreview((p) => [...p, { row, url: '', error: e instanceof Error ? e.message : 'failed' }]);
         }
@@ -300,7 +300,7 @@ export default function RebuildClient() {
                         <>
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src={p.url} alt="After" style={{ width: 240, border: '1px solid #E6E2DA' }} />
-                          <figcaption>After · <a href={p.url} target="_blank" rel="noreferrer">open full size</a> · <a href={p.url} download={`preview_${p.row.id}.jpg`}>download</a></figcaption>
+                          <figcaption>After · <a href={p.url} target="_blank" rel="noreferrer">open full size</a> · <a href={p.url} download={`preview_${p.row.id}.jpg`}>JPEG</a> · <a href="#tiff" onClick={(e) => { e.preventDefault(); if (p.blob) void jpegToTiff(p.blob).then((t) => saveBlob(new Blob([t as BlobPart], { type: 'image/tiff' }), `preview_${p.row.id}.tif`)); }}>TIFF</a></figcaption>
                         </>
                       ) : (
                         <figcaption>Could not rebuild: {p.error}</figcaption>
