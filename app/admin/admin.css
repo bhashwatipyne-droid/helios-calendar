@@ -120,4 +120,12 @@
 .ad-ph figcaption .mute { color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ad-ph figcaption code { font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .ad-ph figcaption .ad-link { align-self: flex-start; margin-top: 4px; }
-@media (max-width: 720px) { .ad-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 10px; } }
+button.ad-ph-reset, .ad-ph button.img { border: 0; padding: 0; cursor: zoom-in; font: inherit; display: block; width: 100%; flex: none; position: relative; }
+.ad-grid.cal .ad-ph .img img { position: absolute; inset: 0; }
+.ad-grid.cal { display: flex; flex-wrap: wrap; align-items: flex-start; }
+.ad-grid.cal .ad-ph { width: 236px; }
+.ad-grid.cal .ad-ph .img { aspect-ratio: 2101 / 2701; }
+.ad-ph .acts { margin-top: 4px; }
+.ad-ph .acts .ad-link { margin-top: 0; }
+@media (max-width: 720px) { .ad-grid.cal .ad-ph { width: calc(50% - 5px); }
+  .ad-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 10px; } }

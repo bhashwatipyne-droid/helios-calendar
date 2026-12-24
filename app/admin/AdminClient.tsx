@@ -15,8 +15,6 @@ type Job = { title: string; done: number; total: number };
 const GRID = 24;
 const ROWS = 50;
 const BIG_ZIP = 300; // files; above this the browser may run out of memory, so ask first
-const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
-const istShort = (iso: string) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '—');
 const slug = (t: string) => t.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const fileName = (r: AdminRow) => `${slug(r.name || 'photo')}_${r.id}.jpg`;
 
@@ -186,8 +184,8 @@ export default function AdminClient() {
         <section className="ad-card">
           <div className="ad-card-h">
             <div>
-              <h2>{tab === 'photos' ? 'Photos users placed in their calendar' : 'Calendars of users whose photo file was not saved'}</h2>
-              <p>{tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : 'These calendars were saved without a separate photo file. The person’s photo is inside the calendar image.'}</p>
+              <h2>{tab === 'photos' ? 'Photos users placed in their calendar' : 'Calendars of users whose photo could not be saved'}</h2>
+              <p>{tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : 'The finished calendar for each person whose profile photo was not stored. Click a calendar to open it full size.'}</p>
             </div>
           </div>
 
@@ -230,27 +228,25 @@ export default function AdminClient() {
               ))}
             </div>
           ) : (
-            <div className="ad-tw">
-              <table className="ad-t">
-                <thead><tr><th>Name</th><th>ARN / employee</th><th>RM</th><th>City</th><th>Last saved</th><th>Calendar</th></tr></thead>
-                <tbody>
-                  {pageRows.map((r) => (
-                    <tr key={r.key}>
-                      <td className="strong">{r.name || <span className="mute">—</span>}</td>
-                      <td className="nowrap">{who(r)}</td>
-                      <td className="nowrap">{r.rm || <span className="ad-pill mute">Not filed</span>}</td>
-                      <td>{r.city || <span className="mute">—</span>}</td>
-                      <td className="nowrap mute">{istShort(r.updated)}</td>
-                      <td className="nowrap">
-                        <button type="button" className="ad-link" onClick={() => void open(r.key)}>Open</button>
-                        <span className="mute"> · </span>
-                        <button type="button" className="ad-link" onClick={() => void saveOne(r.key, r.key.split('/').pop() ?? `${r.id}.jpg`)}>Download</button>
-                        <span className="mute"> · {mb(r.size)}</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="ad-grid cal">
+              {pageRows.map((r) => (
+                <figure key={r.key} className="ad-ph">
+                  <button type="button" className="img" title="Open full size" onClick={() => void open(r.key)}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/api/admin/thumb?k=${encodeURIComponent(r.key)}&v=${encodeURIComponent(r.updated)}`} alt={`Calendar of ${r.name || r.id}`} loading="lazy" />
+                  </button>
+                  <figcaption>
+                    <b>{r.name || '—'}</b>
+                    <span>{who(r)}</span>
+                    <span className="mute">{[r.rm || UNFILED, r.city].filter(Boolean).join(' · ')}</span>
+                    <span className="acts">
+                      <button type="button" className="ad-link" onClick={() => void open(r.key)}>Open</button>
+                      <span className="mute"> · </span>
+                      <button type="button" className="ad-link" onClick={() => void saveOne(r.key, r.key.split('/').pop() ?? `${r.id}.jpg`)}>Download</button>
+                    </span>
+                  </figcaption>
+                </figure>
+              ))}
             </div>
           )}
 
