@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { zipSync } from 'fflate';
 import { saveBlob } from '@/lib/export';
 import { HOLE, PAGE_H, PAGE_W } from '@/lib/calendar';
+import { displayLabel, isEmployeeId } from '@/lib/auth';
 import type { AdminRow } from '../api/admin/list/route';
 import './admin.css';
 
@@ -22,6 +23,7 @@ const byPlace = (a: AdminRow, b: AdminRow) => (a.rm || UNFILED).localeCompare(b.
 
 type Tab = 'printer' | 'people' | 'problems' | 'database';
 type PhotoFilter = '' | 'with' | 'without';
+type Portal = '' | 'mfd' | 'employee';
 type LogRow = { at: string; id: string; stage: string; detail: string; which: string; kb: number; reasons: string[]; online: boolean; connection: string; ua: string };
 type Job = { label: string; title: string; done: number; total: number };
 
@@ -49,6 +51,7 @@ export default function AdminClient() {
   // Distributors tab
   const [q, setQ] = useState('');
   const [rmFilter, setRmFilter] = useState('');
+  const [portal, setPortal] = useState<Portal>('');
   const [photoFilter, setPhotoFilter] = useState<PhotoFilter>('');
   const [page, setPage] = useState(0);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -223,25 +226,26 @@ export default function AdminClient() {
   const inRm = rmFilter ? byRm.get(rmFilter) ?? [] : rows;
   const needle = q.trim().toLowerCase();
   const shown = useMemo(
-    () => inRm.filter((r) => (photoFilter === 'with' ? !!r.photoKey : photoFilter === 'without' ? !r.photoKey : true) && (!needle || `${r.id} ${r.name} ${r.city} ${r.pincode} ${r.address}`.toLowerCase().includes(needle))),
-    [inRm, photoFilter, needle],
+    () => inRm.filter((r) => (portal === 'employee' ? isEmployeeId(r.id) : portal === 'mfd' ? !isEmployeeId(r.id) : true) && (photoFilter === 'with' ? !!r.photoKey : photoFilter === 'without' ? !r.photoKey : true) && (!needle || `${displayLabel(r.id)} ${r.id} ${r.name} ${r.city} ${r.pincode} ${r.address}`.toLowerCase().includes(needle))),
+    [inRm, portal, photoFilter, needle],
   );
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const pg = Math.min(page, pages - 1);
-  useEffect(() => setPage(0), [q, rmFilter, photoFilter]);
-  const filtered = !!(needle || rmFilter || photoFilter);
+  useEffect(() => setPage(0), [q, rmFilter, photoFilter, portal]);
+  const filtered = !!(needle || rmFilter || photoFilter || portal);
+  const empCount = inRm.filter((r) => isEmployeeId(r.id)).length;
 
   /** Downloads the rows currently shown (after the RM filter and search) as a CSV that opens in Excel. */
   function exportSheet() {
     const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
-    const head = ['ARN / employee', 'Dealer name', 'RM', 'City', 'Pincode', 'Address', 'Last saved (IST)', 'Photo stored', 'Calendar size (KB)', 'Photo file (name in the zips)', 'Photo source'];
+    const head = ['ARN / employee', 'Dealer name', 'RM', 'City', 'Pincode', 'Address', 'Last saved (IST)', 'Photo stored', 'Calendar size (KB)', 'Photo file (name in the zips)', 'Photo source', 'Portal'];
     const lines = shown.map((r) => [
       r.id, r.name, r.rm, r.city, r.pincode, r.address, ist(r.updated),
       r.photoKey ? 'Yes' : 'No', Math.round(r.size / 1024),
-      zipPath(r, r.photoKey || r.key), r.photoKey ? 'Stored photo' : 'Cut from calendar',
+      zipPath(r, r.photoKey || r.key), r.photoKey ? 'Stored photo' : 'Cut from calendar', isEmployeeId(r.id) ? 'Employee' : 'MFD / ARN',
     ]);
     const csv = '\uFEFF' + [head, ...lines].map((l) => l.map(esc).join(',')).join('\r\n');
-    saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `helios-${year}-distributors${rmFilter ? `-${slug(rmFilter)}` : ''}${photoFilter === 'without' ? '-no-photo' : photoFilter === 'with' ? '-with-photo' : ''}-${new Date().toISOString().slice(0, 10)}.csv`);
+    saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `helios-${year}-distributors${portal === 'employee' ? '-employees' : portal === 'mfd' ? '-mfd' : ''}${rmFilter ? `-${slug(rmFilter)}` : ''}${photoFilter === 'without' ? '-no-photo' : photoFilter === 'with' ? '-with-photo' : ''}-${new Date().toISOString().slice(0, 10)}.csv`);
   }
 
   /** One button per zip part. `run` starts the download; the button shows progress, then a tick once downloaded in this browser. */
@@ -298,7 +302,7 @@ export default function AdminClient() {
     { id: 'database', label: 'Database' },
   ];
 
-  const tag = `${photoFilter === 'without' ? 'no-photo' : photoFilter === 'with' ? 'with-photo' : 'all'}${rmFilter ? `-${slug(rmFilter)}` : ''}${needle ? '-search' : ''}`;
+  const tag = `${portal === 'employee' ? 'employees-' : portal === 'mfd' ? 'mfd-' : ''}${photoFilter === 'without' ? 'no-photo' : photoFilter === 'with' ? 'with-photo' : 'all'}${rmFilter ? `-${slug(rmFilter)}` : ''}${needle ? '-search' : ''}`;
   const order = [...shown].sort(byPlace);
 
   return (
@@ -391,12 +395,17 @@ export default function AdminClient() {
                 <option value="">All RMs</option>
                 {rmList.map((rm) => <option key={rm} value={rm}>{rm} ({byRm.get(rm)?.length ?? 0})</option>)}
               </select>
+              <div className="ad-seg" role="group" aria-label="Portal">
+                <button type="button" aria-pressed={portal === ''} onClick={() => setPortal('')}>All logins</button>
+                <button type="button" aria-pressed={portal === 'mfd'} onClick={() => setPortal('mfd')}>MFD (ARN) · {inRm.length - empCount}</button>
+                <button type="button" aria-pressed={portal === 'employee'} onClick={() => setPortal('employee')}>Employees · {empCount}</button>
+              </div>
               <div className="ad-seg" role="group" aria-label="Photo">
                 <button type="button" aria-pressed={photoFilter === ''} onClick={() => setPhotoFilter('')}>All</button>
                 <button type="button" aria-pressed={photoFilter === 'with'} onClick={() => setPhotoFilter('with')}>With photo</button>
-                <button type="button" aria-pressed={photoFilter === 'without'} onClick={() => setPhotoFilter('without')}>Photo missing ({inRm.filter((r) => !r.photoKey).length})</button>
+                <button type="button" aria-pressed={photoFilter === 'without'} onClick={() => setPhotoFilter('without')}>Photo missing ({inRm.filter((r) => !r.photoKey && (portal === 'employee' ? isEmployeeId(r.id) : portal === 'mfd' ? !isEmployeeId(r.id) : true)).length})</button>
               </div>
-              {filtered && <button type="button" className="ad-link" onClick={() => { setQ(''); setRmFilter(''); setPhotoFilter(''); }}>Clear filters</button>}
+              {filtered && <button type="button" className="ad-link" onClick={() => { setQ(''); setRmFilter(''); setPhotoFilter(''); setPortal(''); }}>Clear filters</button>}
               <div className="ad-spacer" />
               <span className="ad-count">{shown.length.toLocaleString('en-IN')} of {rows.length.toLocaleString('en-IN')}</span>
               <button type="button" className={`ad-btn${bulkOpen ? ' run' : ''}`} onClick={() => setBulkOpen((o) => !o)} disabled={!shown.length} aria-expanded={bulkOpen}>⬇ Download zips {bulkOpen ? '▴' : '▾'}</button>
@@ -425,11 +434,11 @@ export default function AdminClient() {
               <>
                 <div className="ad-tw">
                   <table className="ad-t">
-                    <thead><tr><th>ARN / employee</th><th>Name</th><th>RM</th><th>City</th><th>Pincode</th><th>Address</th><th>Last saved</th><th>Calendar</th><th>Photo</th></tr></thead>
+                    <thead><tr><th>ARN / employee email</th><th>Name</th><th>RM</th><th>City</th><th>Pincode</th><th>Address</th><th>Last saved</th><th>Calendar</th><th>Photo</th></tr></thead>
                     <tbody>
                       {shown.slice(pg * PAGE, (pg + 1) * PAGE).map((r) => (
                         <tr key={r.key}>
-                          <td className="nowrap"><code>{r.id}</code></td>
+                          <td className="nowrap">{isEmployeeId(r.id) ? <><span className="ad-pill mute">Employee</span> <span title={r.id}>{displayLabel(r.id)}</span></> : <code>{r.id}</code>}</td>
                           <td className="strong">{r.name || <span className="mute">—</span>}</td>
                           <td className="nowrap">{r.rm || <span className="ad-pill mute">Not filed</span>}</td>
                           <td>{r.city || <span className="mute">—</span>}</td>
