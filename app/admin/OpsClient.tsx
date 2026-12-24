@@ -6,6 +6,7 @@ import { saveBlob } from '@/lib/export';
 import { holeFor } from '@/lib/calendar';
 import { displayLabel, isEmployeeId } from '@/lib/auth';
 import type { AdminRow } from '../api/admin/list/route';
+import { TIFF_ZIP_MAX, jpegToTiff, tifName } from './zips';
 import './admin.css';
 
 const PAGE = 100;
@@ -19,6 +20,8 @@ const slug = (t: string) => t.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '
 const zipPath = (r: AdminRow, key: string) => `${r.rm || UNFILED}/${r.city ? `${r.city}/` : ''}${key.split('/').pop()}`;
 /** One zip per list, however long (no splitting into parts). */
 const chunks = <T,>(list: T[]) => (list.length ? [list] : []);
+/** Fixed-size groups (TIFF zips are built in memory, so each holds only a few dozen calendars). */
+const chunksOf = <T,>(list: T[], n: number) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, (i + 1) * n));
 const BIG_ZIP = 300; // files; above this the browser may run out of memory, so ask first
 const byPlace = (a: AdminRow, b: AdminRow) => (a.rm || UNFILED).localeCompare(b.rm || UNFILED) || a.city.localeCompare(b.city) || a.id.localeCompare(b.id);
 
@@ -47,6 +50,7 @@ export default function OpsClient() {
   // Printer tab
   const [rmQ, setRmQ] = useState('');
   const [hideDone, setHideDone] = useState(false);
+  const [fmt, setFmt] = useState<'jpg' | 'tif'>('jpg'); // printer tab: calendar zips as JPEG or TIFF
   const [done, setDone] = useState<Set<string>>(new Set());
 
   // Distributors tab
@@ -134,7 +138,7 @@ export default function OpsClient() {
   }
 
   /** Zips the given files. `path` is where each one sits inside the zip: RM / City / Name_ARN.jpg. */
-  async function zipBatch(entries: { key: string; path: string }[], label: string, title: string, fileName: string) {
+  async function zipBatch(entries: { key: string; path: string }[], label: string, title: string, fileName: string, format: 'jpg' | 'tif' = 'jpg') {
     setJob({ label, title, done: 0, total: entries.length });
     setMsg('');
     try {
@@ -145,10 +149,13 @@ export default function OpsClient() {
       const one = async ({ key, url }: { key: string; url: string }) => {
         const res = await fetch(url);
         if (!res.ok) throw new Error(key);
-        files[pathOf.get(key) ?? key] = new Uint8Array(await res.arrayBuffer());
+        const path = pathOf.get(key) ?? key;
+        if (format === 'tif') files[tifName(path)] = await jpegToTiff(await res.blob());
+        else files[path] = new Uint8Array(await res.arrayBuffer());
         setJob((j) => (j ? { ...j, done: ++n } : j));
       };
-      for (let i = 0; i < urls.length; i += 4) await Promise.all(urls.slice(i, i + 4).map(one));
+      const par = format === 'tif' ? 2 : 4;
+      for (let i = 0; i < urls.length; i += par) await Promise.all(urls.slice(i, i + par).map(one));
       const zipped = zipSync(files, { level: 0 }); // JPEGs are already compressed
       saveBlob(new Blob([zipped as BlobPart], { type: 'application/zip' }), fileName);
       markDone(fileName);
@@ -279,8 +286,8 @@ export default function OpsClient() {
       </div>
     );
   }
-  const runZip = (kind: 'calendar' | 'photo') => (part: AdminRow[], label: string, title: string, name: string) =>
-    zipBatch(part.map((r) => { const key = kind === 'calendar' ? r.key : r.photoKey; return { key, path: zipPath(r, key) }; }), label, title, name);
+  const runZip = (kind: 'calendar' | 'photo', format: 'jpg' | 'tif' = 'jpg') => (part: AdminRow[], label: string, title: string, name: string) =>
+    zipBatch(part.map((r) => { const key = kind === 'calendar' ? r.key : r.photoKey; return { key, path: zipPath(r, key) }; }), label, title, name, format);
 
   // ---------- Render ----------
   if (state === 'loading') return <div className="ad"><div className="ad-loading"><span className="ad-spin" /> Loading calendars…</div></div>;
@@ -369,13 +376,17 @@ export default function OpsClient() {
                 <button type="button" aria-pressed={!hideDone} onClick={() => setHideDone(false)}>All RMs</button>
                 <button type="button" aria-pressed={hideDone} onClick={() => setHideDone(true)}>Still to download</button>
               </div>
+              <div className="ad-seg" role="group" aria-label="Calendar format">
+                <button type="button" aria-pressed={fmt === 'jpg'} onClick={() => setFmt('jpg')}>JPEG</button>
+                <button type="button" aria-pressed={fmt === 'tif'} onClick={() => setFmt('tif')} title={`Lossless, 300 ppi. Zips hold up to ${TIFF_ZIP_MAX} calendars each (about 10 MB per file).`}>TIFF</button>
+              </div>
               <div className="ad-spacer" />
               {done.size > 0 && <button type="button" className="ad-btn sm" onClick={() => confirm('Clear all ✓ download marks in this browser?') && clearDone()}>Clear ✓ marks</button>}
             </div>
             {rows.length === 0 ? <div className="ad-empty">Nothing stored yet.</div> : rmShown.length === 0 ? <div className="ad-empty">{hideDone ? 'All calendar zips downloaded 🎉' : 'No RM matches that search.'}</div> : (
               <div className="ad-tw">
                 <table className="ad-t">
-                  <thead><tr><th>RM</th><th className="num">Calendars</th><th>Calendar JPEG zips</th><th className="num">Photos</th><th>Photo zips</th></tr></thead>
+                  <thead><tr><th>RM</th><th className="num">Calendars</th><th>Calendar {fmt === 'tif' ? 'TIFF' : 'JPEG'} zips</th><th className="num">Photos</th><th>Photo zips</th></tr></thead>
                   <tbody>
                     {rmShown.map((rm) => {
                       const list = byRm.get(rm) ?? [];
@@ -385,7 +396,7 @@ export default function OpsClient() {
                         <tr key={rm}>
                           <td className="strong">{rm}</td>
                           <td className="num">{list.length}</td>
-                          <td><ZipButtons parts={chunks(list)} kind="jpegs" base={slug(rm)} title={`${rm} · calendars`} run={runZip('calendar')} /></td>
+                          <td><ZipButtons parts={fmt === 'tif' ? chunksOf(list, TIFF_ZIP_MAX) : chunks(list)} kind={fmt === 'tif' ? 'tiffs' : 'jpegs'} base={slug(rm)} title={`${rm} · calendars`} run={runZip('calendar', fmt)} /></td>
                           <td className="num nowrap">{wp.length}{missing > 0 && <> <span className="ad-pill warn" title="These have no stored photo file">{missing} missing</span></>}</td>
                           <td><ZipButtons parts={chunks(wp)} kind="photos" base={slug(rm)} title={`${rm} · photos`} run={runZip('photo')} /></td>
                         </tr>
