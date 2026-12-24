@@ -53,3 +53,18 @@ export function upsertEntry(r: AdminRow) {
     params: [emp ? employeeEmail(r.id) : r.id, r.name, r.rm || (emp ? 'Employees' : ''), r.city, r.pincode, r.address, ist(r.updated), r.photoKey ? 'Yes' : 'No', Math.round(r.size / 1024), note(r), r.key],
   };
 }
+
+/**
+ * One row per person. A person can have two files: an old flat one (saved before folders existed) and a filed one.
+ * Keep the newest save; on a tie keep the filed one.
+ */
+export function oneRowPerId(rows: AdminRow[]): AdminRow[] {
+  const best = new Map<string, AdminRow>();
+  for (const r of rows) {
+    const cur = best.get(r.id);
+    if (!cur) { best.set(r.id, r); continue; }
+    const [a, b] = [Date.parse(r.updated), Date.parse(cur.updated)];
+    if (a > b || (a === b && !!r.rm && !cur.rm)) best.set(r.id, r);
+  }
+  return rows.filter((r) => best.get(r.id) === r);
+}
