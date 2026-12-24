@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { saveBlob } from '@/lib/export';
 import { displayLabel, isEmployeeId } from '@/lib/auth';
 import type { AdminRow } from '../api/admin/list/route';
-import { UNFILED, cutPhotosZip, sign, zipFiles, zipPath } from './zips';
+import { UNFILED, sign, zipFiles, zipPath } from './zips';
 import './admin.css';
 
 /** Design-team view: two lists only. (Printer downloads, save problems and the database sync live at /admin/ops.) */
@@ -30,7 +30,8 @@ export default function AdminClient() {
   const [q, setQ] = useState('');
   const [rm, setRm] = useState('');
   const [portal, setPortal] = useState<Portal>('');
-  const [page, setPage] = useState(0);
+  const [shownCount, setShownCount] = useState(0);
+  const sentinel = useRef<HTMLDivElement | null>(null);
   const [urls, setUrls] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
@@ -67,14 +68,26 @@ export default function AdminClient() {
     [base, rm, portal, needle],
   );
   const size = tab === 'photos' ? GRID : ROWS;
-  const pages = Math.max(1, Math.ceil(shown.length / size));
-  const pg = Math.min(page, pages - 1);
-  const pageRows = shown.slice(pg * size, (pg + 1) * size);
+  const visible = Math.max(shownCount, size);
+  const pageRows = shown.slice(0, visible);
+  const more = visible < shown.length;
   const filtered = !!(needle || rm || portal);
-  useEffect(() => setPage(0), [tab, q, rm, portal]);
+  useEffect(() => setShownCount(0), [tab, q, rm, portal]);
   useEffect(() => {
     setRm('');
   }, [tab]);
+
+  // Infinite scroll: reveal the next batch when the bottom marker nears the screen.
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !more) return;
+    const io = new IntersectionObserver(
+      (e) => e[0].isIntersecting && setShownCount((n) => Math.max(n, size) + size),
+      { rootMargin: '800px 0px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [more, size, visible, state, tab]);
 
   // Photo previews: sign only the photos on the page being looked at.
   const need = tab === 'photos' ? pageRows.map((r) => r.photoKey).filter((k) => !urls[k]) : [];
@@ -134,7 +147,6 @@ export default function AdminClient() {
     const entries = sorted.map((r) => { const key = tab === 'photos' ? r.photoKey : r.key; return { key, path: zipPath(r, key) }; });
     void run(tab === 'photos' ? 'photos' : 'calendars', entries.length, (p) => zipFiles(entries, p), `helios-${year}-${kind}-${tag}${new Date().toISOString().slice(0, 10)}.zip`);
   };
-  const downloadCutouts = () => void run('photos cut from calendars', sorted.length, (p) => cutPhotosZip(sorted, p), `helios-${year}-photos-cut-from-calendars-${tag}${new Date().toISOString().slice(0, 10)}.zip`);
 
   // ---------- Render ----------
   if (state === 'loading') return <div className="ad"><div className="ad-loading"><span className="ad-spin" /> Loading…</div></div>;
@@ -194,7 +206,6 @@ export default function AdminClient() {
             <div className="ad-spacer" />
             <span className="ad-count">{shown.length.toLocaleString('en-IN')} {noun}</span>
             <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={downloadAll}>⬇ Download all {shown.length.toLocaleString('en-IN')} (zip)</button>
-            {tab === 'nophoto' && <button type="button" className="ad-btn" disabled={!shown.length || !!job} onClick={downloadCutouts} title="Cuts each person's photo out of their calendar. Includes a sheet saying whose photo is whose.">⬇ Photos cut out of these calendars</button>}
           </div>
 
           {shown.length === 0 ? (
@@ -243,14 +254,9 @@ export default function AdminClient() {
             </div>
           )}
 
-          {pages > 1 && (
-            <div className="ad-pager">
-              <span>Showing {pg * size + 1}–{Math.min((pg + 1) * size, shown.length)} of {shown.length.toLocaleString('en-IN')}</span>
-              <div className="ad-btns">
-                <button type="button" className="ad-btn sm" disabled={pg === 0} onClick={() => setPage(pg - 1)}>← Previous</button>
-                <span style={{ alignSelf: 'center' }}>Page {pg + 1} of {pages}</span>
-                <button type="button" className="ad-btn sm" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>Next →</button>
-              </div>
+          {shown.length > 0 && (
+            <div className="ad-pager" ref={sentinel}>
+              <span>{more ? `Showing ${visible.toLocaleString('en-IN')} of ${shown.length.toLocaleString('en-IN')} · scroll for more` : `All ${shown.length.toLocaleString('en-IN')} shown`}</span>
             </div>
           )}
         </section>
