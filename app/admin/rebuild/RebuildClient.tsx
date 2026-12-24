@@ -3,6 +3,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { drawCalendar, loadImage } from '@/lib/calendar';
 import { canvasToJpeg } from '@/lib/export';
+import { backupKeyOf } from '@/lib/folders';
+import { photoFromOldCalendar } from '@/lib/rescue';
 import type { AdminRow } from '../../api/admin/list/route';
 import { sign } from '../zips';
 import '../admin.css';
@@ -27,6 +29,9 @@ async function put(url: string, blob: Blob): Promise<string> {
 export default function RebuildClient() {
   const [token, setToken] = useState('');
   const [todo, setTodo] = useState<AdminRow[] | null>(null);
+  const [todoOld, setTodoOld] = useState<AdminRow[]>([]);
+  const [doneOld, setDoneOld] = useState(0);
+  const [preview, setPreview] = useState<{ row: AdminRow; url: string; error?: string }[]>([]);
   const [totals, setTotals] = useState({ withPhoto: 0, noPhoto: 0, already: 0 });
   const [done, setDone] = useState(0);
   const [fails, setFails] = useState<Fail[]>([]);
@@ -44,6 +49,9 @@ export default function RebuildClient() {
     const withPhoto = j.rows.filter((x) => x.photoKey);
     const pending = withPhoto.filter((x) => Date.parse(x.updated) < NEW_DESIGN_AT);
     setTodo(pending);
+    setTodoOld(j.rows.filter((x) => !x.photoKey && Date.parse(x.updated) < NEW_DESIGN_AT));
+    setDoneOld(0);
+    setPreview([]);
     setTotals({ withPhoto: withPhoto.length, noPhoto: j.rows.length - withPhoto.length, already: withPhoto.length - pending.length });
     setDone(0);
     setFails([]);
@@ -123,6 +131,95 @@ export default function RebuildClient() {
     }
   };
 
+
+  /** Cuts the photo out of an old-design calendar and sets it on the new artwork. Returns the new JPEG. */
+  const rebuildFromOld = async (oldBlob: Blob): Promise<Blob> => {
+    const photo = await photoFromOldCalendar(oldBlob);
+    const canvas = await drawCalendar(photo);
+    const jpeg = await canvasToJpeg(canvas);
+    canvas.width = canvas.height = 0;
+    if (jpeg.size < 200_000) throw new Error(`calendar looks too small (${jpeg.size} bytes)`);
+    return jpeg;
+  };
+
+  /** Test run: rebuilds a few in the browser only. Nothing is saved or changed. */
+  const previewOld = async (n: number) => {
+    setRunning(true);
+    setNote('');
+    setPreview([]);
+    try {
+      const rows = todoOld.slice(0, n);
+      const signed = await sign(rows.map((r) => r.key));
+      for (const row of rows) {
+        const url = signed.find((u) => u.key === row.key)?.url ?? '';
+        try {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`calendar HTTP ${res.status}`);
+          const out = await rebuildFromOld(await res.blob());
+          setPreview((p) => [...p, { row, url: URL.createObjectURL(out) }]);
+        } catch (e) {
+          setPreview((p) => [...p, { row, url: '', error: e instanceof Error ? e.message : 'failed' }]);
+        }
+      }
+    } catch (e) {
+      setNote(`Preview failed: ${e instanceof Error ? e.message : e}`);
+    }
+    setRunning(false);
+  };
+
+  /** Real run for calendars with no stored photo: backs up each old calendar, then saves the rebuilt one over it. */
+  const runOld = async (rows: AdminRow[]) => {
+    if (!rows.length) return;
+    stop.current = false;
+    setRunning(true);
+    setNote('');
+    try {
+      for (let i = 0; i < rows.length && !stop.current; i += 10) {
+        const batch = rows.slice(i, i + 10);
+        const [signed, putRes] = await Promise.all([
+          sign(batch.map((b) => b.key)),
+          fetch('/api/admin/rebuild-urls', { method: 'POST', headers: { 'x-rebuild-token': token.trim() }, body: JSON.stringify({ keys: batch.flatMap((b) => [b.key, backupKeyOf(b.key)]) }) }),
+        ]);
+        if (!putRes.ok) {
+          setNote(putRes.status === 401 ? 'That token is wrong.' : putRes.status === 403 ? 'Rebuilding is switched off on the server (REBUILD_TOKEN is not set).' : `Could not get upload links (HTTP ${putRes.status}).`);
+          break;
+        }
+        const putMap = new Map(((await putRes.json()) as { urls: { key: string; url: string }[] }).urls.map((u) => [u.key, u.url]));
+        const getMap = new Map(signed.map((u) => [u.key, u.url]));
+        const queue = [...batch];
+        const worker = async () => {
+          for (let row = queue.shift(); row && !stop.current; row = queue.shift()) {
+            let why = 'no link';
+            for (let t = 0; t < TRIES && why; t++) {
+              try {
+                const res = await fetch(getMap.get(row.key) ?? '');
+                if (!res.ok) throw new Error(`calendar HTTP ${res.status}`);
+                const oldBlob = await res.blob();
+                const out = await rebuildFromOld(oldBlob);
+                why = await put(putMap.get(backupKeyOf(row.key)) ?? '', oldBlob); // keep the old one first
+                if (!why) why = await put(putMap.get(row.key) ?? '', out);
+              } catch (e) {
+                why = e instanceof Error ? e.message : 'failed';
+                if (why.startsWith('older layout')) break; // retrying can't help
+              }
+            }
+            if (why) setFails((f) => [...f, { id: row.id, why }]);
+            else setDoneOld((d) => d + 1);
+          }
+        };
+        await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+      }
+    } catch (e) {
+      setNote(`Stopped: ${e instanceof Error ? e.message : e}`);
+    }
+    setRunning(false);
+    try {
+      await fetch('/api/admin/sync-db', { method: 'POST' });
+    } catch {
+      /* run "Sync to database" in /admin/ops by hand */
+    }
+  };
+
   const left = todo ? todo.length - done - fails.length : 0;
   const mins = done > 2 ? Math.max(1, Math.round(((Date.now() - t0.current) / done) * left / 60000)) : null;
 
@@ -168,6 +265,51 @@ export default function RebuildClient() {
                 {running && <button type="button" className="ad-btn" onClick={() => { stop.current = true; }}>Stop</button>}
               </div>
             </div>
+          </section>
+        )}
+
+
+        {todo && (
+          <section className="ad-card">
+            <div className="ad-card-h">
+              <div>
+                <h2>Calendars with no stored photo ({todoOld.length.toLocaleString('en-IN')} on the old design)</h2>
+                <p>
+                  The photo is taken back out of the old calendar pixel for pixel and set on the new design. The new frame&apos;s opening is exactly the size of the old one, so nothing is resized,
+                  stretched or softened; only the thin edge that sat under the old frame is filled in from the photo next to it.
+                  The old calendar is copied to a backup folder before it is replaced.
+                </p>
+              </div>
+            </div>
+            <div className="ad-pad" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <button type="button" className="ad-btn" disabled={running || !todoOld.length} onClick={() => void previewOld(2)}>Preview 2 (saves nothing)</button>
+              <button type="button" className="ad-btn primary" disabled={running || !token.trim() || !todoOld.length} onClick={() => void runOld(todoOld)}>Rebuild all {Math.max(todoOld.length - doneOld, 0).toLocaleString('en-IN')} (backs up the old ones)</button>
+              <span className="ad-count" style={{ alignSelf: 'center' }}>{doneOld} rebuilt this run</span>
+            </div>
+            {preview.length > 0 && (
+              <div className="ad-pad" style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
+                {preview.map((p) => (
+                  <div key={p.row.key} style={{ display: 'flex', gap: 12 }}>
+                    <figure style={{ margin: 0 }}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={`/api/admin/thumb?k=${encodeURIComponent(p.row.key)}&v=${encodeURIComponent(p.row.updated)}`} alt="Before" style={{ width: 240, border: '1px solid #E6E2DA' }} />
+                      <figcaption>Before · {p.row.name || p.row.id}</figcaption>
+                    </figure>
+                    <figure style={{ margin: 0 }}>
+                      {p.url ? (
+                        <>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={p.url} alt="After" style={{ width: 240, border: '1px solid #E6E2DA' }} />
+                          <figcaption>After · <a href={p.url} target="_blank" rel="noreferrer">open full size</a> · <a href={p.url} download={`preview_${p.row.id}.jpg`}>download</a></figcaption>
+                        </>
+                      ) : (
+                        <figcaption>Could not rebuild: {p.error}</figcaption>
+                      )}
+                    </figure>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         )}
 

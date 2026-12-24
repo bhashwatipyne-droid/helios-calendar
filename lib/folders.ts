@@ -10,6 +10,10 @@ export const PREFIX = `calendars/${YEAR}/`;
 /** Problem reports from the page (save failures etc.), written by /api/log. */
 export const LOG_PREFIX = `logs/${YEAR}/`;
 export const PHOTO_PREFIX = `photos/${YEAR}/`;
+/** Copies of calendars as they were before being rebuilt on a new design (written only by /admin/rebuild). */
+export const BACKUP_PREFIX = `calendars-old-design/${YEAR}/`;
+export const backupKeyOf = (key: string) => BACKUP_PREFIX + key.slice(PREFIX.length);
+export const isBackupKey = (key: string) => key.startsWith(BACKUP_PREFIX) && key.endsWith('.jpg') && key.length < 320 && !key.includes('..') && /^[A-Za-z0-9 ._+/-]+$/.test(key) && !key.includes('//');
 
 /** Safe single path segment: letters, digits, space . _ - only; everything else becomes "-". */
 export function seg(s: string, max = 60): string {
