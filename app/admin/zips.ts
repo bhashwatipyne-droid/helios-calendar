@@ -1,5 +1,5 @@
 import { zipSync } from 'fflate';
-import { HOLE, PAGE_H, PAGE_W } from '@/lib/calendar';
+import { holeFor } from '@/lib/calendar';
 import type { AdminRow } from '../api/admin/list/route';
 
 export const UNFILED = 'Not filed yet (old files)';
@@ -50,16 +50,17 @@ export async function cutPhotosZip(part: AdminRow[], onProgress: (done: number) 
       const res = await fetch(urls.get(r.key) ?? '');
       if (!res.ok) throw new Error(`download ${res.status}`);
       const bmp = await createImageBitmap(await res.blob());
-      if (bmp.width !== PAGE_W || bmp.height !== PAGE_H) {
+      const hole = holeFor(bmp.width, bmp.height);
+          if (!hole) {
         const dims = `${bmp.width}x${bmp.height}`;
         bmp.close();
         sheet.push([...row, `Skipped: calendar is ${dims}, an older layout, needs a manual crop`]);
         return;
       }
       const c = document.createElement('canvas');
-      c.width = HOLE.w - 2 * INSET;
-      c.height = HOLE.h - 2 * INSET;
-      c.getContext('2d')?.drawImage(bmp, HOLE.x + INSET, HOLE.y + INSET, c.width, c.height, 0, 0, c.width, c.height);
+      c.width = hole.w - 2 * INSET;
+      c.height = hole.h - 2 * INSET;
+      c.getContext('2d')?.drawImage(bmp, hole.x + INSET, hole.y + INSET, c.width, c.height, 0, 0, c.width, c.height);
       bmp.close();
       const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.95));
       if (!blob) throw new Error('encode');

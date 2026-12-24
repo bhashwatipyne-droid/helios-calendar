@@ -1,6 +1,8 @@
-/** Final print size: 2101 x 2701 px (7 x 9 in at 300 dpi, same as the designer's export). */
-export const JPEG_W = 2101;
-export const JPEG_H = 2701;
+import { PAGE_H, PAGE_W } from '@/lib/calendar';
+
+/** Final print size: 2195 x 2795 px = 7 x 9 in at 300 dpi plus 4 mm bleed on every side. */
+export const JPEG_W = PAGE_W;
+export const JPEG_H = PAGE_H;
 export const JPEG_QUALITY = 100;
 
 /**

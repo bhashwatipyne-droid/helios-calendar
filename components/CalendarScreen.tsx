@@ -10,7 +10,7 @@ import { canvasToJpeg, checkStored, photoToJpeg, reportError, saveBlob, storeFin
 
 type Format = 'jpg';
 const FORMATS: { id: Format; title: string; sub: string }[] = [
-  { id: 'jpg', title: 'JPEG image', sub: 'High-resolution, 2101 × 2701 px — print quality' },
+  { id: 'jpg', title: 'JPEG image', sub: 'Print-ready, 2195 × 2795 px — 7 × 9 in with 4 mm bleed' },
 ];
 
 const PROCESSING_MS = 500;

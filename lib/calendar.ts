@@ -1,18 +1,19 @@
 // The calendar artwork (scenery, mascot, frame, logo, "2027 / Stay Flexible", all 12 months, holidays, footer)
-// is the designer's own Illustrator file (Template.ai, rendered at 300 dpi and trimmed of its 4 mm bleed), with a transparent
-// hole where the user's photo goes: /calendar-2027-v5.webp (lossless). Only the photo is dynamic.
+// is the designer's own Illustrator file (Template.ai, rendered at 300 dpi, crop marks painted out), with a transparent
+// hole where the user's photo goes: /calendar-2027-v6.webp (lossless). Only the photo is dynamic.
 //
-// All layout numbers are in output pixels: 2101 x 2701 px (7 x 9 in at 300 dpi, same size as the designer's export).
-// There is no bleed in the design file.
+// All layout numbers are in output pixels on the full page INCLUDING the 4 mm print bleed:
+// 2195 x 2795 px = 7 x 9 in trim (2101 x 2701 px at 300 dpi) + 47 px (4 mm) bleed on every side.
 
 export const YEAR = 2027;
 /** Largest photo file we accept; the biggest size tested in Chrome and Safari. Shown on the upload area. */
 export const MAX_PHOTO_MB = 150;
-export const PAGE_W = 2101;
-export const PAGE_H = 2701;
+export const BLEED = 47;
+export const PAGE_W = 2195;
+export const PAGE_H = 2795;
 
-// The design has no bleed, so the page IS the trim (shown whole on screen).
-export const TRIM = { x: 0, y: 0, w: PAGE_W, h: PAGE_H };
+// The finished (cut) page. The screen shows only this; the download and the printer's file keep the bleed.
+export const TRIM = { x: BLEED, y: BLEED, w: 2101, h: 2701 };
 
 export const COLORS = {
   cream: '#FCFBF1',
@@ -20,13 +21,23 @@ export const COLORS = {
 };
 
 export const ASSETS = {
-  overlay: '/calendar-2027-v5.webp', // full-size lossless artwork (~1.7 MB): used only to build the download
-  preview: '/calendar-2027-preview-v5.webp', // 1300 px lossy copy (~250 KB): what the page shows, so it loads fast
+  overlay: '/calendar-2027-v6.webp', // full-size lossless artwork (~1.8 MB): used only to build the download
+  preview: '/calendar-2027-preview-v6.webp', // 1358 px lossy copy (trim area ≈ 1300 px) (~250 KB): what the page shows, so it loads fast
 };
 
 // Photo opening in the artwork (4:3, rounded corners). The photo is drawn behind the artwork, so it only
 // needs to reach under the frame; PHOTO_UNDERLAP px extra on every side keeps anti-aliased edges clean.
-export const HOLE = { x: 386, y: 374, w: 973, h: 730 };
+export const HOLE = { x: 433, y: 421, w: 973, h: 730 };
+
+/**
+ * Where the photo opening sits in a saved calendar of the given size. Calendars saved before the bleed was
+ * added (2101 x 2701, no bleed) have it BLEED px further up and left. Null for any other size.
+ */
+export function holeFor(w: number, h: number) {
+  if (w === PAGE_W && h === PAGE_H) return HOLE;
+  if (w === TRIM.w && h === TRIM.h) return { ...HOLE, x: HOLE.x - BLEED, y: HOLE.y - BLEED };
+  return null;
+}
 export const PHOTO_UNDERLAP = 10;
 
 // Percent helpers for the on-screen (HTML) version; positions are relative to the full page.
@@ -79,7 +90,7 @@ export function preloadCalendarAssets() {
   return assetsPromise;
 }
 
-/** Draws the full calendar at 2101 x 2701 px (300 dpi) and returns the canvas. */
+/** Draws the full calendar at 2195 x 2795 px (300 dpi, with bleed) and returns the canvas. */
 export async function drawCalendar(photo: HTMLImageElement | null, opts: { sample?: boolean } = {}): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas');
   canvas.width = PAGE_W;

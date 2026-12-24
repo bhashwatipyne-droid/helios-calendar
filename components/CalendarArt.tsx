@@ -24,7 +24,7 @@ export default function CalendarArt({ photo, processing, onFile, locked = false,
   return (
     <div className="calwrap">
       <div className="cal">
-        {/* The page is the trim (no bleed); .cal clips to it. */}
+        {/* .cal shows the trim only; the page (with its bleed) is offset so the bleed falls outside and is clipped. */}
         <div
           className="page"
           style={{

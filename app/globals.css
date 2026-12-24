@@ -74,7 +74,7 @@ a:hover { color: #9A4212; }
 .btn:hover { background: #C95F10; }
 .btn:disabled { background: #DAD6CF; color: #6E685F; cursor: not-allowed; }
 
-/* ---------- Calendar artwork (all positions are % of the 2101 x 2701 px page) ---------- */
+/* ---------- Calendar artwork (.cal is the 2101 x 2701 px trim; positions inside .page are % of the 2195 x 2795 px page with bleed) ---------- */
 .calwrap { width: 100%; container-type: inline-size; }
 .cal { position: relative; width: 100%; aspect-ratio: 2101 / 2701; background: #FCFBF1; overflow: hidden; font-family: Poppins, sans-serif; }
 .cal .page { position: absolute; }
