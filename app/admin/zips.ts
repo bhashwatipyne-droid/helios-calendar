@@ -107,3 +107,41 @@ export async function cutPhotosZip(part: AdminRow[], onProgress: (done: number) 
   files['_photo-tracking.csv'] = new TextEncoder().encode('\uFEFF' + sheet.map((l) => l.map(cell).join(',')).join('\r\n'));
   return new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: 'application/zip' });
 }
+
+type DirHandle = { getDirectoryHandle(n: string, o?: { create: boolean }): Promise<DirHandle>; getFileHandle(n: string, o?: { create: boolean }): Promise<{ getFile(): Promise<File>; createWritable(): Promise<{ write(d: BlobPart): Promise<void>; close(): Promise<void> }> }> };
+export const canPickFolder = () => typeof window !== 'undefined' && 'showDirectoryPicker' in window;
+/** Asks the user for a folder (must be called straight from a click). */
+export const pickFolder = () => (window as unknown as { showDirectoryPicker(o: { mode: 'readwrite' }): Promise<DirHandle> }).showDirectoryPicker({ mode: 'readwrite' });
+const safe = (s: string) => s.replace(/[\\/:*?"<>|]/g, '_').trim() || '_';
+
+/**
+ * Writes each file straight into a folder on disk (RM/City/file), one at a time, so there is no zip and no size limit.
+ * Files already there are skipped, so a stopped run can be started again on the same folder.
+ */
+export async function saveToFolder(root: DirHandle, entries: { key: string; path: string }[], onProgress: (done: number) => void, format: 'jpg' | 'tif' = 'jpg'): Promise<{ skipped: number }> {
+  const pathOf = new Map(entries.map((e) => [e.key, e.path]));
+  let n = 0;
+  let skipped = 0;
+  for (let i = 0; i < entries.length; i += 50) {
+    const urls = await sign(entries.slice(i, i + 50).map((e) => e.key));
+    const one = async ({ key, url }: { key: string; url: string }) => {
+      const parts = (pathOf.get(key) ?? key).split('/').map(safe);
+      const name = format === 'tif' ? tifName(parts[parts.length - 1]) : parts[parts.length - 1];
+      let dir = root;
+      for (const p of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(p, { create: true });
+      try {
+        if ((await (await dir.getFileHandle(name)).getFile()).size > 0) { skipped++; onProgress(++n); return; }
+      } catch { /* not there yet */ }
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(key);
+      const data = format === 'tif' ? await jpegToTiff(await res.blob()) : new Uint8Array(await res.arrayBuffer());
+      const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+      await w.write(data as BlobPart);
+      await w.close();
+      onProgress(++n);
+    };
+    const par = format === 'tif' ? 2 : 4;
+    for (let j = 0; j < urls.length; j += par) await Promise.all(urls.slice(j, j + par).map(one));
+  }
+  return { skipped };
+}
