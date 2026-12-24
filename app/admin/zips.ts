@@ -4,7 +4,12 @@ import { encodeTiff } from '@/lib/tiff';
 import type { AdminRow } from '../api/admin/list/route';
 
 export const UNFILED = 'Not filed yet (old files)';
-export const zipPath = (r: AdminRow, key: string) => `${r.rm || UNFILED}/${r.city ? `${r.city}/` : ''}${key.split('/').pop()}`;
+/** Where a file sits in a zip: RM/City/<RM>_<Dealer>_<ARN>.ext for calendars (the design team's Output tree); photos keep their plain name. */
+export const zipPath = (r: AdminRow, key: string) => {
+  const file = key.split('/').pop() ?? key;
+  const name = r.rm && key.startsWith('calendars/') ? `${r.rm}_${file}` : file;
+  return `${r.rm || UNFILED}/${r.city ? `${r.city}/` : ''}${name}`;
+};
 export const ist = (iso: string) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) : '');
 
 /** Presigned GET URLs. The endpoint takes at most 100 keys per call, so ask in groups. */

@@ -7,7 +7,7 @@ import { holeFor } from '@/lib/calendar';
 import { displayLabel, isEmployeeId } from '@/lib/auth';
 import type { AdminRow } from '../api/admin/list/route';
 import { isNewDesign } from '@/lib/design';
-import { TIFF_ZIP_MAX, jpegToTiff, tifName } from './zips';
+import { TIFF_ZIP_MAX, jpegToTiff, tifName, zipPath } from './zips';
 import './admin.css';
 
 const PAGE = 100;
@@ -18,7 +18,6 @@ const gb = (n: number) => (n > 1073741824 ? `${(n / 1073741824).toFixed(2)} GB` 
 const ist = (iso: string) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) : '');
 const istShort = (iso: string) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '—');
 const slug = (t: string) => t.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const zipPath = (r: AdminRow, key: string) => `${r.rm || UNFILED}/${r.city ? `${r.city}/` : ''}${key.split('/').pop()}`;
 /** One zip per list, however long (no splitting into parts). */
 const chunks = <T,>(list: T[]) => (list.length ? [list] : []);
 /** Fixed-size groups (TIFF zips are built in memory, so each holds only a few dozen calendars). */
