@@ -1,6 +1,6 @@
 // The calendar artwork (scenery, mascot, frame, logo, "2027 / Stay Flexible", all 12 months, holidays, footer)
-// is the designer's own Illustrator file (Template.ai, rendered at 300 dpi, crop marks painted out), with a transparent
-// hole where the user's photo goes: /calendar-2027-v6.webp (lossless). Only the photo is dynamic.
+// is the designer's own Illustrator file (Template.ai, rendered at 300 dpi, with her crop marks in the bleed corners), with a transparent
+// hole where the user's photo goes: /calendar-2027-v7.webp (lossless). Only the photo is dynamic.
 //
 // All layout numbers are in output pixels on the full page INCLUDING the 4 mm print bleed:
 // 2195 x 2795 px = 7 x 9 in trim (2101 x 2701 px at 300 dpi) + 47 px (4 mm) bleed on every side.
@@ -21,8 +21,8 @@ export const COLORS = {
 };
 
 export const ASSETS = {
-  overlay: '/calendar-2027-v6.webp', // full-size lossless artwork (~1.8 MB): used only to build the download
-  preview: '/calendar-2027-preview-v6.webp', // 1358 px lossy copy (trim area ≈ 1300 px) (~250 KB): what the page shows, so it loads fast
+  overlay: '/calendar-2027-v7.webp', // full-size lossless artwork (~1.8 MB): used only to build the download
+  preview: '/calendar-2027-preview-v7.webp', // 1358 px lossy copy (trim area ≈ 1300 px) (~250 KB): what the page shows, so it loads fast
 };
 
 // Photo opening in the artwork (4:3, rounded corners). The photo is drawn behind the artwork, so it only
