@@ -8,6 +8,7 @@ import { backupKeyOf } from '@/lib/folders';
 import { photoFromOldCalendar } from '@/lib/rescue';
 import type { AdminRow } from '../../api/admin/list/route';
 import { jpegToTiff, sign } from '../zips';
+import ManualEntries from './ManualEntries';
 import '../admin.css';
 
 const CONCURRENCY = 2;
@@ -247,6 +248,8 @@ export default function RebuildClient() {
         </section>
 
         {note && <div className="ad-alert" role="status"><span>{note}</span></div>}
+
+        <ManualEntries token={token} running={running} setRunning={setRunning} />
 
         {todo && (
           <section className="ad-card">

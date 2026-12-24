@@ -1,22 +1,18 @@
-import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { PREFIX, isAllowedKey, isBackupKey } from '@/lib/folders';
+import { rebuildDenied } from '@/lib/rebuild-auth';
 import { presign } from '@/lib/r2';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * Presigned PUT URLs (10 minutes) so /admin/rebuild can overwrite saved calendars with the new design.
- * This is the only admin route that WRITES, so it is off unless the REBUILD_TOKEN env var is set, and every call must send it
- * in the x-rebuild-token header. Remove the env var when the job is finished and the route goes back to refusing everything.
+ * Off unless the REBUILD_TOKEN env var is set (see lib/rebuild-auth.ts). Remove it when the job is finished.
  * Body: { keys: string[] }  (calendar keys under calendars/<year>/, or their backup copies under calendars-old-design/<year>/)
  */
 export async function POST(req: Request) {
-  const token = process.env.REBUILD_TOKEN;
-  if (!token || token.length < 16) return NextResponse.json({ error: 'Rebuilding is switched off.' }, { status: 403 });
-  const sent = Buffer.from(req.headers.get('x-rebuild-token') ?? '');
-  const want = Buffer.from(token);
-  if (sent.length !== want.length || !timingSafeEqual(sent, want)) return NextResponse.json({ error: 'Wrong token.' }, { status: 401 });
+  const denied = rebuildDenied(req);
+  if (denied) return denied;
 
   const { keys } = ((await req.json().catch(() => null)) ?? {}) as { keys?: string[] };
   if (!Array.isArray(keys) || keys.length > 40 || !keys.every((k) => typeof k === 'string' && ((k.startsWith(PREFIX) && isAllowedKey(k)) || isBackupKey(k)))) {
