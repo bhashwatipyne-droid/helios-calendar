@@ -25,7 +25,7 @@ export default function AdminClient() {
   const [year, setYear] = useState(0);
   const [msg, setMsg] = useState('');
   const [job, setJob] = useState<Job | null>(null);
-  const [tab, setTab] = useState<Tab>('photos');
+  const [tab, setTab] = useState<Tab>('new');
   const [q, setQ] = useState('');
   const [rm, setRm] = useState('');
   const [portal, setPortal] = useState<Portal>('');
@@ -218,7 +218,6 @@ export default function AdminClient() {
             <button type="button" className="ad-btn sm" onClick={() => void load()} disabled={!!job} title="Reload from storage">↻ Refresh</button>
           </div>
           <nav className="ad-tabs" role="tablist">
-            <button type="button" role="tab" aria-selected={tab === 'photos'} className="ad-tab" onClick={() => setTab('photos')}>Users&apos; photos<span className="ct">{withPhoto.length}</span></button>
             <button type="button" role="tab" aria-selected={tab === 'new'} className="ad-tab" onClick={() => setTab('new')}>Calendars · new design<span className="ct">{newDesign.length}</span></button>
             <button type="button" role="tab" aria-selected={tab === 'old'} className="ad-tab" onClick={() => setTab('old')}>Calendars · old design<span className="ct">{oldDesign.length}</span></button>
           </nav>
