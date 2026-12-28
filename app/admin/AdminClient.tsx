@@ -5,7 +5,7 @@ import { saveBlob } from '@/lib/export';
 import { displayLabel, isEmployeeId } from '@/lib/auth';
 import { isNewDesign } from '@/lib/design';
 import type { AdminRow } from '../api/admin/list/route';
-import { TIFF_ZIP_MAX, UNFILED, canPickFolder, canSaveFile, jpegToTiff, pickFolder, pickZipFile, saveOneZip, saveToFolder, sign, tifName, zipFiles, zipPath } from './zips';
+import { TIFF_ZIP_MAX, UNFILED, canPickFolder, canSaveFile, jpegToPdf, jpegToTiff, pickFolder, pickZipFile, saveOneZip, saveToFolder, pdfName, sign, tifName, type Format, zipFiles, zipPath } from './zips';
 import './admin.css';
 
 /** Design-team view: two lists only. (Printer downloads, save problems and the database sync live at /admin/ops.) */
@@ -29,7 +29,7 @@ export default function AdminClient() {
   const [q, setQ] = useState('');
   const [rm, setRm] = useState('');
   const [portal, setPortal] = useState<Portal>('');
-  const [format, setFormat] = useState<'jpg' | 'tif'>('jpg'); // calendars tab: what Download gives
+  const [format, setFormat] = useState<Format>('jpg'); // calendars tab: what Download gives
   const [shownCount, setShownCount] = useState(0);
   const sentinel = useRef<HTMLDivElement | null>(null);
   const [urls, setUrls] = useState<Record<string, string>>({});
@@ -116,16 +116,17 @@ export default function AdminClient() {
       setMsg('Could not open the file. Please retry.');
     }
   }
-  async function saveOne(key: string, name: string, asTiff = false) {
+  async function saveOne(key: string, name: string, as: Format = 'jpg') {
     try {
       const [u] = await sign([key]);
       const res = await fetch(u.url);
       if (!res.ok) throw new Error('get');
-      if (asTiff) {
+      if (as === 'tif') {
         setMsg('Making the TIFF…');
         saveBlob(new Blob([(await jpegToTiff(await res.blob())) as BlobPart], { type: 'image/tiff' }), tifName(name));
         setMsg('');
-      } else saveBlob(await res.blob(), name);
+      } else if (as === 'pdf') saveBlob(new Blob([jpegToPdf(new Uint8Array(await res.arrayBuffer())) as BlobPart], { type: 'application/pdf' }), pdfName(name));
+      else saveBlob(await res.blob(), name);
     } catch {
       setMsg('Could not download that file. Please retry.');
     }
@@ -150,14 +151,14 @@ export default function AdminClient() {
   /** Saves every shown file straight into a folder the user picks (RM/City/file), no zip, no size limit. Re-running on the same folder skips what is already there. */
   async function saveAllToFolder() {
     if (job) return;
-    const tif = tab !== 'photos' && format === 'tif';
+    const fmt: Format = tab === 'photos' ? 'jpg' : format;
     let root;
     try { root = await pickFolder(); } catch { return; }
     const entries = sorted.map((r) => { const key = tab === 'photos' ? r.photoKey : r.key; return { key, path: zipPath(r, key) }; });
     setJob({ title: 'folder', done: 0, total: entries.length });
     setMsg('');
     try {
-      const { skipped } = await saveToFolder(root, entries, (done) => setJob((j) => (j ? { ...j, done } : j)), tif ? 'tif' : 'jpg');
+      const { skipped } = await saveToFolder(root, entries, (done) => setJob((j) => (j ? { ...j, done } : j)), fmt);
       setMsg(`Saved ${entries.length - skipped} files into the folder${skipped ? ` (${skipped} were already there)` : ''}.`);
     } catch (e) {
       setMsg(`Stopped${e instanceof Error ? ` at ${e.message}` : ''}. Press the button again and pick the same folder; finished files are skipped.`);
@@ -168,15 +169,15 @@ export default function AdminClient() {
   /** Everything into ONE zip written straight to disk (ZIP64), so no 60-file limit. */
   async function saveAllOneZip() {
     if (job) return;
-    const tif = tab !== 'photos' && format === 'tif';
+    const fmt: Format = tab === 'photos' ? 'jpg' : format;
     const kind = tab === 'photos' ? 'photos' : tab === 'new' ? 'calendars-new-design' : 'calendars-old-design';
     let handle;
-    try { handle = await pickZipFile(`helios-${year}-${kind}${tif ? '-tiff' : ''}-${tag}${new Date().toISOString().slice(0, 10)}.zip`); } catch { return; }
+    try { handle = await pickZipFile(`helios-${year}-${kind}${fmt === 'tif' ? '-tiff' : fmt === 'pdf' ? '-pdf' : ''}-${tag}${new Date().toISOString().slice(0, 10)}.zip`); } catch { return; }
     const entries = sorted.map((r) => { const key = tab === 'photos' ? r.photoKey : r.key; return { key, path: zipPath(r, key) }; });
     setJob({ title: 'zip', done: 0, total: entries.length });
     setMsg('');
     try {
-      await saveOneZip(handle, entries, (done) => setJob((j) => (j ? { ...j, done } : j)), tif ? 'tif' : 'jpg');
+      await saveOneZip(handle, entries, (done) => setJob((j) => (j ? { ...j, done } : j)), fmt);
       setMsg(`Saved one zip with ${entries.length} files.`);
     } catch (e) {
       setMsg(`Stopped${e instanceof Error ? ` at ${e.message}` : ''}. The zip is incomplete; run it again.`);
@@ -185,11 +186,12 @@ export default function AdminClient() {
     }
   }
   const downloadAll = () => {
-    const tif = tab !== 'photos' && format === 'tif';
+    const fmt: Format = tab === 'photos' ? 'jpg' : format;
+    const tif = fmt === 'tif';
     if (tif && shown.length > TIFF_ZIP_MAX) { setMsg(`A TIFF zip can hold up to ${TIFF_ZIP_MAX} calendars at a time (each is about 10 MB). Use “Save all as one zip” (Chrome) for everything at once, or narrow it with the RM filter.`); return; }
     const kind = tab === 'photos' ? 'photos' : tab === 'new' ? 'calendars-new-design' : 'calendars-old-design';
     const entries = sorted.map((r) => { const key = tab === 'photos' ? r.photoKey : r.key; return { key, path: zipPath(r, key) }; });
-    void run(tab === 'photos' ? 'photos' : 'calendars', entries.length, (p) => zipFiles(entries, p, tif ? 'tif' : 'jpg'), `helios-${year}-${kind}${tif ? '-tiff' : ''}-${tag}${new Date().toISOString().slice(0, 10)}.zip`);
+    void run(tab === 'photos' ? 'photos' : 'calendars', entries.length, (p) => zipFiles(entries, p, fmt), `helios-${year}-${kind}${tif ? '-tiff' : fmt === 'pdf' ? '-pdf' : ''}-${tag}${new Date().toISOString().slice(0, 10)}.zip`);
   };
 
   // ---------- Render ----------
@@ -254,10 +256,11 @@ export default function AdminClient() {
               <div className="ad-seg" role="group" aria-label="File format">
                 <button type="button" aria-pressed={format === 'jpg'} onClick={() => setFormat('jpg')}>JPEG</button>
                 <button type="button" aria-pressed={format === 'tif'} onClick={() => setFormat('tif')} title="Lossless, 300 ppi, for print">TIFF</button>
+                <button type="button" aria-pressed={format === 'pdf'} onClick={() => setFormat('pdf')} title="Same picture in a one-page PDF at 300 ppi, with the trim box set to the 4 mm bleed">PDF</button>
               </div>
             )}
-            {canSaveFile() && <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={() => void saveAllOneZip()} title="One zip with everything, written straight to disk (no 60-file limit).">⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : 'zip'})</button>}
-            {!canSaveFile() && <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={downloadAll}>⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : 'zip'})</button>}
+            {canSaveFile() && <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={() => void saveAllOneZip()} title="One zip with everything, written straight to disk (no 60-file limit).">⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : tab !== 'photos' && format === 'pdf' ? 'PDF zip' : 'zip'})</button>}
+            {!canSaveFile() && <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={downloadAll}>⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : tab !== 'photos' && format === 'pdf' ? 'PDF zip' : 'zip'})</button>}
           </div>
 
           {shown.length === 0 ? (
@@ -296,7 +299,7 @@ export default function AdminClient() {
                     <span className="acts">
                       <button type="button" className="ad-link" onClick={() => void open(r.key)}>Open</button>
                       <span className="mute"> · </span>
-                      <button type="button" className="ad-link" onClick={() => void saveOne(r.key, r.key.split('/').pop() ?? `${r.id}.jpg`, format === 'tif')}>Download{format === 'tif' ? ' TIFF' : ''}</button>
+                      <button type="button" className="ad-link" onClick={() => void saveOne(r.key, r.key.split('/').pop() ?? `${r.id}.jpg`, format)}>Download{format === 'tif' ? ' TIFF' : format === 'pdf' ? ' PDF' : ''}</button>
                     </span>
                   </figcaption>
                 </figure>

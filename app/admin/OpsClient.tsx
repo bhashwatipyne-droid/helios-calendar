@@ -7,7 +7,7 @@ import { holeFor } from '@/lib/calendar';
 import { displayLabel, isEmployeeId } from '@/lib/auth';
 import type { AdminRow } from '../api/admin/list/route';
 import { isNewDesign } from '@/lib/design';
-import { TIFF_ZIP_MAX, jpegToTiff, tifName, zipPath } from './zips';
+import { TIFF_ZIP_MAX, jpegToPdf, jpegToTiff, pdfName, tifName, zipPath } from './zips';
 import './admin.css';
 
 const PAGE = 100;
@@ -51,7 +51,7 @@ export default function OpsClient() {
   const [rmQ, setRmQ] = useState('');
   const [hideDone, setHideDone] = useState(false);
   const [design, setDesign] = useState<'new' | 'old'>('new'); // printer tab: which calendars the zips hold
-  const [fmt, setFmt] = useState<'jpg' | 'tif'>('jpg'); // printer tab: calendar zips as JPEG or TIFF
+  const [fmt, setFmt] = useState<'jpg' | 'tif' | 'pdf'>('jpg'); // printer tab: calendar zips as JPEG or TIFF
   const [done, setDone] = useState<Set<string>>(new Set());
 
   // Distributors tab
@@ -139,7 +139,7 @@ export default function OpsClient() {
   }
 
   /** Zips the given files. `path` is where each one sits inside the zip: RM / City / Name_ARN.jpg. */
-  async function zipBatch(entries: { key: string; path: string }[], label: string, title: string, fileName: string, format: 'jpg' | 'tif' = 'jpg') {
+  async function zipBatch(entries: { key: string; path: string }[], label: string, title: string, fileName: string, format: 'jpg' | 'tif' | 'pdf' = 'jpg') {
     setJob({ label, title, done: 0, total: entries.length });
     setMsg('');
     try {
@@ -152,6 +152,7 @@ export default function OpsClient() {
         if (!res.ok) throw new Error(key);
         const path = pathOf.get(key) ?? key;
         if (format === 'tif') files[tifName(path)] = await jpegToTiff(await res.blob());
+        else if (format === 'pdf') files[pdfName(path)] = jpegToPdf(new Uint8Array(await res.arrayBuffer()));
         else files[path] = new Uint8Array(await res.arrayBuffer());
         setJob((j) => (j ? { ...j, done: ++n } : j));
       };
@@ -287,7 +288,7 @@ export default function OpsClient() {
       </div>
     );
   }
-  const runZip = (kind: 'calendar' | 'photo', format: 'jpg' | 'tif' = 'jpg') => (part: AdminRow[], label: string, title: string, name: string) =>
+  const runZip = (kind: 'calendar' | 'photo', format: 'jpg' | 'tif' | 'pdf' = 'jpg') => (part: AdminRow[], label: string, title: string, name: string) =>
     zipBatch(part.map((r) => { const key = kind === 'calendar' ? r.key : r.photoKey; return { key, path: zipPath(r, key) }; }), label, title, name, format);
 
   // ---------- Render ----------
@@ -385,6 +386,7 @@ export default function OpsClient() {
               <div className="ad-seg" role="group" aria-label="Calendar format">
                 <button type="button" aria-pressed={fmt === 'jpg'} onClick={() => setFmt('jpg')}>JPEG</button>
                 <button type="button" aria-pressed={fmt === 'tif'} onClick={() => setFmt('tif')} title={`Lossless, 300 ppi. Zips hold up to ${TIFF_ZIP_MAX} calendars each (about 10 MB per file).`}>TIFF</button>
+                <button type="button" aria-pressed={fmt === 'pdf'} onClick={() => setFmt('pdf')} title="One-page PDF per calendar at 300 ppi, trim box set to the 4 mm bleed.">PDF</button>
               </div>
               <div className="ad-spacer" />
               {done.size > 0 && <button type="button" className="ad-btn sm" onClick={() => confirm('Clear all ✓ download marks in this browser?') && clearDone()}>Clear ✓ marks</button>}
@@ -392,7 +394,7 @@ export default function OpsClient() {
             {rows.length === 0 ? <div className="ad-empty">Nothing stored yet.</div> : rmShown.length === 0 ? <div className="ad-empty">{hideDone ? 'All calendar zips downloaded 🎉' : 'No RM matches that search.'}</div> : (
               <div className="ad-tw">
                 <table className="ad-t">
-                  <thead><tr><th>RM</th><th className="num">Calendars</th><th>Calendar {fmt === 'tif' ? 'TIFF' : 'JPEG'} zips</th><th className="num">Photos</th><th>Photo zips</th></tr></thead>
+                  <thead><tr><th>RM</th><th className="num">Calendars</th><th>Calendar {fmt === 'tif' ? 'TIFF' : fmt === 'pdf' ? 'PDF' : 'JPEG'} zips</th><th className="num">Photos</th><th>Photo zips</th></tr></thead>
                   <tbody>
                     {rmShown.map((rm) => {
                       const list = (byRm.get(rm) ?? []).filter((r) => isNewDesign(r.updated) === (design === 'new'));
@@ -402,7 +404,7 @@ export default function OpsClient() {
                         <tr key={rm}>
                           <td className="strong">{rm}</td>
                           <td className="num">{list.length}</td>
-                          <td><ZipButtons parts={fmt === 'tif' ? chunksOf(list, TIFF_ZIP_MAX) : chunks(list)} kind={`${fmt === 'tif' ? 'tiffs' : 'jpegs'}${design === 'old' ? '-old-design' : ''}`} base={slug(rm)} title={`${rm} · calendars`} run={runZip('calendar', fmt)} /></td>
+                          <td><ZipButtons parts={fmt === 'tif' ? chunksOf(list, TIFF_ZIP_MAX) : chunks(list)} kind={`${fmt === 'tif' ? 'tiffs' : fmt === 'pdf' ? 'pdfs' : 'jpegs'}${design === 'old' ? '-old-design' : ''}`} base={slug(rm)} title={`${rm} · calendars`} run={runZip('calendar', fmt)} /></td>
                           <td className="num nowrap">{wp.length}{missing > 0 && <> <span className="ad-pill warn" title="These have no stored photo file">{missing} missing</span></>}</td>
                           <td><ZipButtons parts={chunks(wp)} kind="photos" base={slug(rm)} title={`${rm} · photos`} run={runZip('photo')} /></td>
                         </tr>

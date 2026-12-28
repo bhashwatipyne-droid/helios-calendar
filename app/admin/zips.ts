@@ -26,6 +26,60 @@ export async function sign(keys: string[]) {
 /** Most TIFFs one zip may hold: each is about 8-15 MB and the browser builds the zip in memory. */
 export const TIFF_ZIP_MAX = 60;
 export const tifName = (name: string) => name.replace(/\.jpe?g$/i, '.tif');
+export const pdfName = (name: string) => name.replace(/\.jpe?g$/i, '.pdf');
+export type Format = 'jpg' | 'tif' | 'pdf';
+/** File name for the chosen format (JPEG keeps its name). */
+export const nameFor = (name: string, f: Format) => (f === 'tif' ? tifName(name) : f === 'pdf' ? pdfName(name) : name);
+
+/** Width, height and colour channels of a JPEG, read from its header. */
+function jpegInfo(b: Uint8Array) {
+  let i = 2;
+  while (i + 9 < b.length) {
+    if (b[i] !== 0xff) { i++; continue; }
+    const m = b[i + 1];
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { h: (b[i + 5] << 8) | b[i + 6], w: (b[i + 7] << 8) | b[i + 8], n: b[i + 9] };
+    i += 2 + ((b[i + 2] << 8) | b[i + 3]);
+  }
+  throw new Error('not a JPEG');
+}
+
+/**
+ * Wraps a JPEG in a one-page PDF without re-encoding it (so no quality loss and the file stays about the same size).
+ * The page is the full bleed size at 300 ppi; for the 2195 x 2795 calendar the TrimBox marks the 4 mm bleed edge for the printer.
+ */
+export function jpegToPdf(jpeg: Uint8Array): Uint8Array {
+  const { w, h, n } = jpegInfo(jpeg);
+  const k = 72 / 300;
+  const f = (v: number) => (v * k).toFixed(2);
+  const enc = new TextEncoder();
+  const bleed = w === 2195 && h === 2795 ? 47 : 0;
+  const cs = n === 1 ? '/DeviceGray' : n === 4 ? '/DeviceCMYK' : '/DeviceRGB';
+  const content = `q ${f(w)} 0 0 ${f(h)} 0 0 cm /Im0 Do Q`;
+  const parts: Uint8Array[] = [];
+  const offs: number[] = [];
+  let len = 0;
+  const add = (x: string | Uint8Array) => { const u = typeof x === 'string' ? enc.encode(x) : x; parts.push(u); len += u.length; };
+  const obj = (id: number, body: string, stream?: Uint8Array) => {
+    offs[id] = len;
+    add(`${id} 0 obj\n${body}`);
+    if (stream) { add('\nstream\n'); add(stream); add('\nendstream'); }
+    add('\nendobj\n');
+  };
+  add('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n');
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(w)} ${f(h)}] /BleedBox [0 0 ${f(w)} ${f(h)}] /TrimBox [${f(bleed)} ${f(bleed)} ${f(w - bleed)} ${f(h - bleed)}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
+  obj(4, `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace ${cs} /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>`, jpeg);
+  obj(5, `<< /Length ${content.length} >>`, enc.encode(content));
+  const xref = len;
+  let x = 'xref\n0 6\n0000000000 65535 f \n';
+  for (let i = 1; i <= 5; i++) x += `${String(offs[i]).padStart(10, '0')} 00000 n \n`;
+  add(`${x}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  const out = new Uint8Array(len);
+  let p = 0;
+  for (const u of parts) { out.set(u, p); p += u.length; }
+  return out;
+}
 
 /** Decodes a JPEG and re-encodes it as a lossless 300 ppi TIFF (same pixels, no further quality loss). */
 export async function jpegToTiff(jpeg: Blob): Promise<Uint8Array> {
@@ -46,7 +100,7 @@ export async function jpegToTiff(jpeg: Blob): Promise<Uint8Array> {
 }
 
 /** Downloads each file (a few at a time) and zips them. `path` is where each sits inside the zip. */
-export async function zipFiles(entries: { key: string; path: string }[], onProgress: (done: number) => void, format: 'jpg' | 'tif' = 'jpg'): Promise<Blob> {
+export async function zipFiles(entries: { key: string; path: string }[], onProgress: (done: number) => void, format: Format = 'jpg'): Promise<Blob> {
   const pathOf = new Map(entries.map((e) => [e.key, e.path]));
   const files: Record<string, Uint8Array> = {};
   const urls = await sign(entries.map((e) => e.key));
@@ -56,6 +110,7 @@ export async function zipFiles(entries: { key: string; path: string }[], onProgr
     if (!res.ok) throw new Error(key);
     const path = pathOf.get(key) ?? key;
     if (format === 'tif') files[tifName(path)] = await jpegToTiff(await res.blob());
+    else if (format === 'pdf') files[pdfName(path)] = jpegToPdf(new Uint8Array(await res.arrayBuffer()));
     else files[path] = new Uint8Array(await res.arrayBuffer());
     onProgress(++n);
   };
@@ -118,7 +173,7 @@ const safe = (s: string) => s.replace(/[\\/:*?"<>|]/g, '_').trim() || '_';
  * Writes each file straight into a folder on disk (RM/City/file), one at a time, so there is no zip and no size limit.
  * Files already there are skipped, so a stopped run can be started again on the same folder.
  */
-export async function saveToFolder(root: DirHandle, entries: { key: string; path: string }[], onProgress: (done: number) => void, format: 'jpg' | 'tif' = 'jpg'): Promise<{ skipped: number }> {
+export async function saveToFolder(root: DirHandle, entries: { key: string; path: string }[], onProgress: (done: number) => void, format: Format = 'jpg'): Promise<{ skipped: number }> {
   const pathOf = new Map(entries.map((e) => [e.key, e.path]));
   let n = 0;
   let skipped = 0;
@@ -126,7 +181,7 @@ export async function saveToFolder(root: DirHandle, entries: { key: string; path
     const urls = await sign(entries.slice(i, i + 50).map((e) => e.key));
     const one = async ({ key, url }: { key: string; url: string }) => {
       const parts = (pathOf.get(key) ?? key).split('/').map(safe);
-      const name = format === 'tif' ? tifName(parts[parts.length - 1]) : parts[parts.length - 1];
+      const name = nameFor(parts[parts.length - 1], format);
       let dir = root;
       for (const p of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(p, { create: true });
       try {
@@ -134,7 +189,7 @@ export async function saveToFolder(root: DirHandle, entries: { key: string; path
       } catch { /* not there yet */ }
       const res = await fetch(url);
       if (!res.ok) throw new Error(key);
-      const data = format === 'tif' ? await jpegToTiff(await res.blob()) : new Uint8Array(await res.arrayBuffer());
+      const data = format === 'tif' ? await jpegToTiff(await res.blob()) : format === 'pdf' ? jpegToPdf(new Uint8Array(await res.arrayBuffer())) : new Uint8Array(await res.arrayBuffer());
       const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
       await w.write(data as BlobPart);
       await w.close();
@@ -158,7 +213,7 @@ const crc32 = (d: Uint8Array) => { let c = 0xffffffff; for (let i = 0; i < d.len
  * Streams everything into ONE zip file on disk (ZIP64, stored, so it can pass 4 GB). Only one batch of files is in memory at a time,
  * so there is no 60-file limit. The zip is written straight to the file the user picked.
  */
-export async function saveOneZip(handle: SaveHandle, entries: { key: string; path: string }[], onProgress: (done: number) => void, format: 'jpg' | 'tif' = 'jpg'): Promise<void> {
+export async function saveOneZip(handle: SaveHandle, entries: { key: string; path: string }[], onProgress: (done: number) => void, format: Format = 'jpg'): Promise<void> {
   const out = await handle.createWritable();
   const enc = new TextEncoder();
   const pathOf = new Map(entries.map((e) => [e.key, e.path]));
@@ -178,8 +233,8 @@ export async function saveOneZip(handle: SaveHandle, entries: { key: string; pat
           const res = await fetch(url);
           if (!res.ok) throw new Error(key);
           const path = pathOf.get(key) ?? key;
-          const data = format === 'tif' ? await jpegToTiff(await res.blob()) : new Uint8Array(await res.arrayBuffer());
-          return { name: enc.encode((format === 'tif' ? tifName(path) : path).split('/').map(safe).join('/')), data };
+          const data = format === 'tif' ? await jpegToTiff(await res.blob()) : format === 'pdf' ? jpegToPdf(new Uint8Array(await res.arrayBuffer())) : new Uint8Array(await res.arrayBuffer());
+          return { name: enc.encode(nameFor(path, format).split('/').map(safe).join('/')), data };
         }));
         for (const { name, data } of got) {
           const crc = crc32(data);
