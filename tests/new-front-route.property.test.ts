@@ -17,7 +17,8 @@ afterEach(() => vi.unstubAllGlobals());
 function bucket(files: Map<string, Buffer>, beforePut?: () => void) {
   const tag = (b: Buffer) => `"${b.length}-${b[b.length >> 1]}"`;
   const order: string[] = [];
-  vi.stubGlobal('fetch', async (req: Request) => {
+  vi.stubGlobal('fetch', async (input: Request | string, init?: RequestInit) => {
+    const req = new Request(input, init);
     const key = decodeURIComponent(new URL(req.url).pathname).slice(3);
     if (req.method === 'GET') { const f = files.get(key); return f ? new Response(new Uint8Array(f), { headers: { etag: tag(f) } }) : new Response('', { status: 404 }); }
     const src = req.headers.get('x-amz-copy-source');

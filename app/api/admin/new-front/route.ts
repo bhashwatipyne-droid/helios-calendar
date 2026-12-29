@@ -40,7 +40,9 @@ export async function POST(req: Request) {
     if (copy.status === 412) return NextResponse.json({ result: 'changed' });
     if (!copy.ok || !/<CopyObjectResult/.test(await copy.text())) throw new Error(`backup HTTP ${copy.status}`);
 
-    const put = await c.aws.fetch(at(key), { method: 'PUT', headers: { 'Content-Type': 'image/jpeg', 'If-Match': etag }, body: new Uint8Array(jpeg) });
+    // Sign first, then send the plain bytes: a body inside a Request goes out as a stream without a Content-Length, which R2 refuses (411).
+    const signed = await c.aws.sign(at(key), { method: 'PUT', headers: { 'Content-Type': 'image/jpeg', 'If-Match': etag } });
+    const put = await fetch(signed.url, { method: 'PUT', headers: signed.headers, body: new Uint8Array(jpeg), cache: 'no-store' });
     if (put.status === 412) return NextResponse.json({ result: 'changed' });
     if (!put.ok) throw new Error(`save HTTP ${put.status}`);
     return NextResponse.json({ result: 'rebuilt', from });
