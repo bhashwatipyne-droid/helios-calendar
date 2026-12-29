@@ -29,6 +29,8 @@ async function put(url: string, blob: Blob): Promise<string> {
 export default function RebuildClient() {
   const [token, setToken] = useState('');
   const [todo, setTodo] = useState<AdminRow[] | null>(null);
+  const [allRows, setAllRows] = useState<AdminRow[]>([]);
+  const [who, setWho] = useState('');
   const [todoOld, setTodoOld] = useState<AdminRow[]>([]);
   const [doneOld, setDoneOld] = useState(0);
   const [preview, setPreview] = useState<{ row: AdminRow; url: string; blob?: Blob; error?: string }[]>([]);
@@ -46,6 +48,7 @@ export default function RebuildClient() {
     const r = await fetch('/api/admin/list');
     const j = (await r.json()) as { rows?: AdminRow[]; error?: string };
     if (!j.rows) return setNote(`Could not read the list: ${j.error ?? r.status}`);
+    setAllRows(j.rows);
     const withPhoto = j.rows.filter((x) => x.photoKey);
     const pending = withPhoto.filter((x) => Date.parse(x.updated) < NEW_DESIGN_AT);
     setTodo(pending);
@@ -250,6 +253,31 @@ export default function RebuildClient() {
         {note && <div className="ad-alert" role="status"><span>{note}</span></div>}
 
         <ManualEntries token={token} running={running} setRunning={setRunning} />
+
+        {allRows.length > 0 && (
+          <section className="ad-card">
+            <div className="ad-card-h">
+              <div>
+                <h2>Rebuild just one person</h2>
+                <p>Search by name, email or ARN. Their stored photo is placed on the current artwork and saved over their calendar. Nobody else is touched.</p>
+              </div>
+            </div>
+            <div className="ad-pad" style={{ display: 'grid', gap: 8 }}>
+              <input className="ad-select" placeholder="e.g. namrata" value={who} onChange={(e) => setWho(e.target.value)} aria-label="Find a person" style={{ minWidth: 260 }} />
+              {who.trim().length >= 3 &&
+                allRows
+                  .filter((r) => `${r.id} ${r.key}`.toLowerCase().includes(who.trim().toLowerCase()))
+                  .slice(0, 8)
+                  .map((r) => (
+                    <div key={r.key} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span style={{ flex: 1, minWidth: 220 }}>{r.id}{r.photoKey ? '' : ' (no stored photo, cannot rebuild)'}</span>
+                      <button type="button" className="ad-btn primary" disabled={running || !token.trim() || !r.photoKey} onClick={() => void run([r])}>Rebuild this one</button>
+                    </div>
+                  ))}
+            </div>
+          </section>
+        )}
+
 
         {todo && (
           <section className="ad-card">
