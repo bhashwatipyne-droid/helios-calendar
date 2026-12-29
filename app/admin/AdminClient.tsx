@@ -9,7 +9,7 @@ import { TIFF_ZIP_MAX, UNFILED, canPickFolder, canSaveFile, jpegToPdf, jpegToTif
 import './admin.css';
 
 /** Design-team view: two lists only. (Printer downloads, save problems and the database sync live at /admin/ops.) */
-type Tab = 'photos' | 'new' | 'old';
+type Tab = 'photos' | 'new' | 'old' | 'emp';
 type Portal = '' | 'mfd' | 'employee';
 type Job = { title: string; done: number; total: number };
 
@@ -53,8 +53,9 @@ export default function AdminClient() {
 
   const withPhoto = useMemo(() => rows.filter((r) => r.photoKey), [rows]);
   const newDesign = useMemo(() => rows.filter((r) => isNewDesign(r.updated)), [rows]);
+  const employees = useMemo(() => rows.filter((r) => isEmployeeId(r.id)), [rows]);
   const oldDesign = useMemo(() => rows.filter((r) => !isNewDesign(r.updated)), [rows]);
-  const base = tab === 'photos' ? withPhoto : tab === 'new' ? newDesign : oldDesign;
+  const base = tab === 'photos' ? withPhoto : tab === 'new' ? newDesign : tab === 'emp' ? employees : oldDesign;
 
   const rmList = useMemo(() => [...new Set(base.map((r) => r.rm || UNFILED))].sort((a, b) => (a === UNFILED ? 1 : b === UNFILED ? -1 : a.localeCompare(b))), [base]);
   const needle = q.trim().toLowerCase();
@@ -170,7 +171,7 @@ export default function AdminClient() {
   async function saveAllOneZip() {
     if (job) return;
     const fmt: Format = tab === 'photos' ? 'jpg' : format;
-    const kind = tab === 'photos' ? 'photos' : tab === 'new' ? 'calendars-new-design' : 'calendars-old-design';
+    const kind = tab === 'photos' ? 'photos' : tab === 'new' ? 'calendars-new-design' : tab === 'emp' ? 'calendars-employees' : 'calendars-old-design';
     let handle;
     try { handle = await pickZipFile(`helios-${year}-${kind}${fmt === 'tif' ? '-tiff' : fmt === 'pdf' ? '-pdf' : ''}-${tag}${new Date().toISOString().slice(0, 10)}.zip`); } catch { return; }
     const entries = sorted.map((r) => { const key = tab === 'photos' ? r.photoKey : r.key; return { key, path: zipPath(r, key) }; });
@@ -189,7 +190,7 @@ export default function AdminClient() {
     const fmt: Format = tab === 'photos' ? 'jpg' : format;
     const tif = fmt === 'tif';
     if (tif && shown.length > TIFF_ZIP_MAX) { setMsg(`A TIFF zip can hold up to ${TIFF_ZIP_MAX} calendars at a time (each is about 10 MB). Use “Save all as one zip” (Chrome) for everything at once, or narrow it with the RM filter.`); return; }
-    const kind = tab === 'photos' ? 'photos' : tab === 'new' ? 'calendars-new-design' : 'calendars-old-design';
+    const kind = tab === 'photos' ? 'photos' : tab === 'new' ? 'calendars-new-design' : tab === 'emp' ? 'calendars-employees' : 'calendars-old-design';
     const entries = sorted.map((r) => { const key = tab === 'photos' ? r.photoKey : r.key; return { key, path: zipPath(r, key) }; });
     void run(tab === 'photos' ? 'photos' : 'calendars', entries.length, (p) => zipFiles(entries, p, fmt), `helios-${year}-${kind}${tif ? '-tiff' : fmt === 'pdf' ? '-pdf' : ''}-${tag}${new Date().toISOString().slice(0, 10)}.zip`);
   };
@@ -219,6 +220,7 @@ export default function AdminClient() {
           </div>
           <nav className="ad-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={tab === 'new'} className="ad-tab" onClick={() => setTab('new')}>Calendars · new design<span className="ct">{newDesign.length}</span></button>
+            <button type="button" role="tab" aria-selected={tab === 'emp'} className="ad-tab" onClick={() => setTab('emp')}>Employees<span className="ct">{employees.length}</span></button>
             <button type="button" role="tab" aria-selected={tab === 'old'} className="ad-tab" onClick={() => setTab('old')}>Calendars · old design<span className="ct">{oldDesign.length}</span></button>
           </nav>
         </div>
@@ -232,8 +234,8 @@ export default function AdminClient() {
         <section className="ad-card">
           <div className="ad-card-h">
             <div>
-              <h2>{tab === 'photos' ? 'Photos users placed in their calendar' : tab === 'new' ? 'Finished calendars on the new design' : 'Finished calendars on the old design'}</h2>
-              <p>{tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : tab === 'new' ? 'New design, 2195 × 2795 with 4 mm bleed and crop marks. Click one to open it full size. Use the RM filter to download in smaller zips.' : 'Saved before the design change: 2101 × 2701, no bleed or crop marks. Kept separate so they are not mixed into print files.'}</p>
+              <h2>{tab === 'photos' ? 'Photos users placed in their calendar' : tab === 'new' ? 'Finished calendars on the new design' : tab === 'emp' ? 'Employee calendars' : 'Finished calendars on the old design'}</h2>
+              <p>{tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : tab === 'emp' ? 'Everyone who logged in as an employee, newest design or not. Filter, open or download them here like any other calendar; the download follows the same folders (Employees / name).' : tab === 'new' ? 'New design, 2195 × 2795 with 4 mm bleed and crop marks. Click one to open it full size. Use the RM filter to download in smaller zips.' : 'Saved before the design change: 2101 × 2701, no bleed or crop marks. Kept separate so they are not mixed into print files.'}</p>
             </div>
           </div>
 
