@@ -5,7 +5,7 @@ import { saveBlob } from '@/lib/export';
 import { displayLabel, isEmployeeId } from '@/lib/auth';
 import { isNewDesign } from '@/lib/design';
 import type { AdminRow } from '../api/admin/list/route';
-import { TIFF_ZIP_MAX, UNFILED, canPickFolder, canSaveFile, jpegToCmykPdf, jpegToTiff, pickFolder, pickZipFile, saveOneZip, saveToFolder, pdfName, sign, tifName, type Format, zipFiles, zipPath } from './zips';
+import { TIFF_ZIP_MAX, UNFILED, canPickFolder, canSaveFile, jpegToCmykPdf, jpegToTiff, pickFolder, pickZipFile, saveOneZip, saveToFolder, pdfName, ist, sign, tifName, type Format, zipFiles, zipPath } from './zips';
 import './admin.css';
 
 /** Design-team view: two lists only. (Printer downloads, save problems and the database sync live at /admin/ops.) */
@@ -302,6 +302,11 @@ export default function AdminClient() {
                       <span className="mute"> · </span>
                       <button type="button" className="ad-link" onClick={() => void saveOne(r.key, r.key.split('/').pop() ?? `${r.id}.jpg`, format)}>Download{format === 'tif' ? ' TIFF' : format === 'pdf' ? ' PDF' : ''}</button>
                     </span>
+                    {r.older?.map((o) => (
+                      <span key={o.key} className="acts">
+                        <button type="button" className="ad-link" title={`Another stored copy, saved ${ist(o.updated)}`} onClick={() => void saveOne(o.key, `${r.id}_older_${o.updated.slice(0, 10)}.jpg`, format)}>Older copy ({new Date(o.updated).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })})</button>
+                      </span>
+                    ))}
                   </figcaption>
                 </figure>
               ))}

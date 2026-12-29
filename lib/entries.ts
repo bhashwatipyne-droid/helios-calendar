@@ -13,6 +13,7 @@ export type AdminRow = {
   address: string;
   updated: string;
   size: number;
+  older?: { key: string; updated: string }[]; // other stored copies of this person's calendar, newest first (admin list only)
 };
 
 export function toRow(key: string, p: ParsedKey, hasPhoto: boolean, updated: string, size: number): AdminRow {

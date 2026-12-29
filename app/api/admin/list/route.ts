@@ -16,7 +16,12 @@ export async function GET() {
     if (!p) continue;
     all.push(toRow(o.key, p, photos.has(photoKey(p.id)), o.lastModified, o.size));
   }
-  const rows = oneRowPerId(all);
+  const byId = new Map<string, AdminRow[]>();
+  for (const r of all) byId.set(r.id, [...(byId.get(r.id) ?? []), r]);
+  const rows = oneRowPerId(all).map((r) => {
+    const older = (byId.get(r.id) ?? []).filter((x) => x.key !== r.key).sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated));
+    return older.length ? { ...r, older: older.map((x) => ({ key: x.key, updated: x.updated })) } : r;
+  });
   // Grouped by RM > city > pincode (unfiled old files last), so download batches follow the folders.
   rows.sort((a, b) => (!a.rm !== !b.rm ? (a.rm ? -1 : 1) : a.rm.localeCompare(b.rm) || a.city.localeCompare(b.city) || a.pincode.localeCompare(b.pincode) || a.id.localeCompare(b.id)));
   return NextResponse.json({ year: YEAR, rows });
