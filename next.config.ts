@@ -10,8 +10,8 @@ const nextConfig: NextConfig = {
     return [
       { source: '/fonts/:path*', headers: cache },
       { source: '/logo.png', headers: cache },
-      { source: '/calendar-2027-v8.webp', headers: cache },
-      { source: '/calendar-2027-preview-v8.webp', headers: cache },
+      { source: '/calendar-2027-v9.webp', headers: cache },
+      { source: '/calendar-2027-preview-v9.webp', headers: cache },
     ];
   },
 };
