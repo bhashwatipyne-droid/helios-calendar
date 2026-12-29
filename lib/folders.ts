@@ -13,6 +13,8 @@ export const PHOTO_PREFIX = `photos/${YEAR}/`;
 /** Copies of calendars as they were before being rebuilt on a new design (written only by /admin/rebuild). */
 export const BACKUP_PREFIX = `calendars-old-design/${YEAR}/`;
 export const backupKeyOf = (key: string) => BACKUP_PREFIX + key.slice(PREFIX.length);
+/** Copies of calendars as they were on the 24 Dec front, before /api/admin/new-front moved them to the 29 Dec one. */
+export const frontBackupKeyOf = (key: string) => `calendars-front-24dec/${YEAR}/${key.slice(PREFIX.length)}`;
 export const isBackupKey = (key: string) => key.startsWith(BACKUP_PREFIX) && key.endsWith('.jpg') && key.length < 320 && !key.includes('..') && /^[A-Za-z0-9 ._+/-]+$/.test(key) && !key.includes('//');
 
 /** Safe single path segment: letters, digits, space . _ - only; everything else becomes "-". */

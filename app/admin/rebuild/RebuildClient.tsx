@@ -9,6 +9,7 @@ import { photoFromOldCalendar } from '@/lib/rescue';
 import type { AdminRow } from '../../api/admin/list/route';
 import { jpegToTiff, sign } from '../zips';
 import ManualEntries from './ManualEntries';
+import NewFront from './NewFront';
 import '../admin.css';
 
 const CONCURRENCY = 2;
@@ -252,6 +253,8 @@ export default function RebuildClient() {
 
         {note && <div className="ad-alert" role="status"><span>{note}</span></div>}
 
+        {allRows.length > 0 && <NewFront rows={allRows} token={token} running={running} setRunning={setRunning} />}
+
         <ManualEntries token={token} running={running} setRunning={setRunning} />
 
         {allRows.length > 0 && (
@@ -280,7 +283,7 @@ export default function RebuildClient() {
         )}
 
 
-        {todo && (
+        {todo && todo.length > 0 && (
           <section className="ad-card">
             <div className="ad-pad">
               <div className="ad-stats">
@@ -300,7 +303,7 @@ export default function RebuildClient() {
         )}
 
 
-        {todo && (
+        {todo && todo.length > 0 && (
           <section className="ad-card">
             <div className="ad-card-h">
               <div>

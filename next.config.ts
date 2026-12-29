@@ -6,6 +6,7 @@ const cache = [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-whil
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  outputFileTracingIncludes: { '/api/admin/new-front': ['./public/calendar-2027-v9.webp'] }, // read from disk by lib/front-swap.ts
   async headers() {
     return [
       { source: '/fonts/:path*', headers: cache },
