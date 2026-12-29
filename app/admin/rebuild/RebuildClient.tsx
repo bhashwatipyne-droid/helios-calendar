@@ -264,9 +264,10 @@ export default function RebuildClient() {
             </div>
             <div className="ad-pad" style={{ display: 'grid', gap: 8 }}>
               <input className="ad-select" placeholder="e.g. namrata" value={who} onChange={(e) => setWho(e.target.value)} aria-label="Find a person" style={{ minWidth: 260 }} />
+              {who.trim().length >= 3 && !allRows.some((r) => `${r.id} ${r.key}`.toLowerCase().includes(who.trim().toLowerCase().replace('@', '_at_'))) && <span>No one matches that. Try just the first name.</span>}
               {who.trim().length >= 3 &&
                 allRows
-                  .filter((r) => `${r.id} ${r.key}`.toLowerCase().includes(who.trim().toLowerCase()))
+                  .filter((r) => `${r.id} ${r.key}`.toLowerCase().includes(who.trim().toLowerCase().replace('@', '_at_')))
                   .slice(0, 8)
                   .map((r) => (
                     <div key={r.key} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
