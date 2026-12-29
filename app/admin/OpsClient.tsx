@@ -7,7 +7,7 @@ import { holeFor } from '@/lib/calendar';
 import { displayLabel, isEmployeeId } from '@/lib/auth';
 import type { AdminRow } from '../api/admin/list/route';
 import { isNewDesign } from '@/lib/design';
-import { TIFF_ZIP_MAX, jpegToPdf, jpegToTiff, pdfName, tifName, zipPath } from './zips';
+import { TIFF_ZIP_MAX, jpegToCmykPdf, jpegToTiff, pdfName, tifName, zipPath } from './zips';
 import './admin.css';
 
 const PAGE = 100;
@@ -152,7 +152,7 @@ export default function OpsClient() {
         if (!res.ok) throw new Error(key);
         const path = pathOf.get(key) ?? key;
         if (format === 'tif') files[tifName(path)] = await jpegToTiff(await res.blob());
-        else if (format === 'pdf') files[pdfName(path)] = jpegToPdf(new Uint8Array(await res.arrayBuffer()));
+        else if (format === 'pdf') files[pdfName(path)] = await jpegToCmykPdf(new Uint8Array(await res.arrayBuffer()));
         else files[path] = new Uint8Array(await res.arrayBuffer());
         setJob((j) => (j ? { ...j, done: ++n } : j));
       };
@@ -386,7 +386,7 @@ export default function OpsClient() {
               <div className="ad-seg" role="group" aria-label="Calendar format">
                 <button type="button" aria-pressed={fmt === 'jpg'} onClick={() => setFmt('jpg')}>JPEG</button>
                 <button type="button" aria-pressed={fmt === 'tif'} onClick={() => setFmt('tif')} title={`Lossless, 300 ppi. Zips hold up to ${TIFF_ZIP_MAX} calendars each (about 10 MB per file).`}>TIFF</button>
-                <button type="button" aria-pressed={fmt === 'pdf'} onClick={() => setFmt('pdf')} title="One-page PDF per calendar at 300 ppi, trim box set to the 4 mm bleed.">PDF</button>
+                <button type="button" aria-pressed={fmt === 'pdf'} onClick={() => setFmt('pdf')} title="CMYK (FOGRA39 coated) one-page PDF per calendar at 300 ppi, trim box set to the 4 mm bleed.">PDF · CMYK</button>
               </div>
               <div className="ad-spacer" />
               {done.size > 0 && <button type="button" className="ad-btn sm" onClick={() => confirm('Clear all ✓ download marks in this browser?') && clearDone()}>Clear ✓ marks</button>}

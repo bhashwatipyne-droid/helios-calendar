@@ -49,11 +49,15 @@ function jpegInfo(b: Uint8Array) {
  */
 export function jpegToPdf(jpeg: Uint8Array): Uint8Array {
   const { w, h, n } = jpegInfo(jpeg);
+  return buildPdf(w, h, n === 1 ? '/DeviceGray' : n === 4 ? '/DeviceCMYK' : '/DeviceRGB', '/DCTDecode', jpeg);
+}
+
+/** One-page PDF at 300 ppi around an already-encoded image stream (see jpegToPdf). */
+function buildPdf(w: number, h: number, cs: string, filter: string, image: Uint8Array): Uint8Array {
   const k = 72 / 300;
   const f = (v: number) => (v * k).toFixed(2);
   const enc = new TextEncoder();
   const bleed = w === 2195 && h === 2795 ? 47 : 0;
-  const cs = n === 1 ? '/DeviceGray' : n === 4 ? '/DeviceCMYK' : '/DeviceRGB';
   const content = `q ${f(w)} 0 0 ${f(h)} 0 0 cm /Im0 Do Q`;
   const parts: Uint8Array[] = [];
   const offs: number[] = [];
@@ -69,7 +73,7 @@ export function jpegToPdf(jpeg: Uint8Array): Uint8Array {
   obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
   obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
   obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(w)} ${f(h)}] /BleedBox [0 0 ${f(w)} ${f(h)}] /TrimBox [${f(bleed)} ${f(bleed)} ${f(w - bleed)} ${f(h - bleed)}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
-  obj(4, `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace ${cs} /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>`, jpeg);
+  obj(4, `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace ${cs} /BitsPerComponent 8 /Filter ${filter} /Length ${image.length} >>`, image);
   obj(5, `<< /Length ${content.length} >>`, enc.encode(content));
   const xref = len;
   let x = 'xref\n0 6\n0000000000 65535 f \n';
@@ -78,6 +82,28 @@ export function jpegToPdf(jpeg: Uint8Array): Uint8Array {
   const out = new Uint8Array(len);
   let p = 0;
   for (const u of parts) { out.set(u, p); p += u.length; }
+  return out;
+}
+
+/** Same page as jpegToPdf, but the picture is converted to CMYK (FOGRA39 coated) and stored losslessly (zlib), for the printer. */
+export async function cmykPdfFromRgba(rgba: Uint8ClampedArray | Uint8Array, w: number, h: number): Promise<Uint8Array> {
+  const { rgbaToCmyk, deflate } = await import('@/lib/cmyk');
+  return buildPdf(w, h, '/DeviceCMYK', '/FlateDecode', await deflate(rgbaToCmyk(rgba, w, h)));
+}
+
+/** Decodes a calendar JPEG (RGB) and returns it as a one-page CMYK PDF. */
+export async function jpegToCmykPdf(jpeg: Uint8Array): Promise<Uint8Array> {
+  const bmp = await createImageBitmap(new Blob([jpeg as BlobPart], { type: 'image/jpeg' }));
+  const c = document.createElement('canvas');
+  c.width = bmp.width;
+  c.height = bmp.height;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  if (!x) throw new Error('canvas');
+  x.drawImage(bmp, 0, 0);
+  bmp.close();
+  const { data } = x.getImageData(0, 0, c.width, c.height);
+  const out = await cmykPdfFromRgba(data, c.width, c.height);
+  c.width = c.height = 0;
   return out;
 }
 
@@ -110,11 +136,11 @@ export async function zipFiles(entries: { key: string; path: string }[], onProgr
     if (!res.ok) throw new Error(key);
     const path = pathOf.get(key) ?? key;
     if (format === 'tif') files[tifName(path)] = await jpegToTiff(await res.blob());
-    else if (format === 'pdf') files[pdfName(path)] = jpegToPdf(new Uint8Array(await res.arrayBuffer()));
+    else if (format === 'pdf') files[pdfName(path)] = await jpegToCmykPdf(new Uint8Array(await res.arrayBuffer()));
     else files[path] = new Uint8Array(await res.arrayBuffer());
     onProgress(++n);
   };
-  for (let i = 0; i < urls.length; i += format === 'tif' ? 2 : 4) await Promise.all(urls.slice(i, i + (format === 'tif' ? 2 : 4)).map(one));
+  for (let i = 0; i < urls.length; i += format === 'jpg' ? 4 : 2) await Promise.all(urls.slice(i, i + (format === 'jpg' ? 4 : 2)).map(one));
   return new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: 'application/zip' }); // JPEGs and deflated TIFFs are already compressed
 }
 
@@ -189,13 +215,13 @@ export async function saveToFolder(root: DirHandle, entries: { key: string; path
       } catch { /* not there yet */ }
       const res = await fetch(url);
       if (!res.ok) throw new Error(key);
-      const data = format === 'tif' ? await jpegToTiff(await res.blob()) : format === 'pdf' ? jpegToPdf(new Uint8Array(await res.arrayBuffer())) : new Uint8Array(await res.arrayBuffer());
+      const data = format === 'tif' ? await jpegToTiff(await res.blob()) : format === 'pdf' ? await jpegToCmykPdf(new Uint8Array(await res.arrayBuffer())) : new Uint8Array(await res.arrayBuffer());
       const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
       await w.write(data as BlobPart);
       await w.close();
       onProgress(++n);
     };
-    const par = format === 'tif' ? 2 : 4;
+    const par = format === 'jpg' ? 4 : 2;
     for (let j = 0; j < urls.length; j += par) await Promise.all(urls.slice(j, j + par).map(one));
   }
   return { skipped };
@@ -227,13 +253,13 @@ export async function saveOneZip(handle: SaveHandle, entries: { key: string; pat
   try {
     for (let i = 0; i < entries.length; i += 50) {
       const urls = await sign(entries.slice(i, i + 50).map((e) => e.key));
-      const par = format === 'tif' ? 2 : 4;
+      const par = format === 'jpg' ? 4 : 2;
       for (let j = 0; j < urls.length; j += par) {
         const got = await Promise.all(urls.slice(j, j + par).map(async ({ key, url }) => {
           const res = await fetch(url);
           if (!res.ok) throw new Error(key);
           const path = pathOf.get(key) ?? key;
-          const data = format === 'tif' ? await jpegToTiff(await res.blob()) : format === 'pdf' ? jpegToPdf(new Uint8Array(await res.arrayBuffer())) : new Uint8Array(await res.arrayBuffer());
+          const data = format === 'tif' ? await jpegToTiff(await res.blob()) : format === 'pdf' ? await jpegToCmykPdf(new Uint8Array(await res.arrayBuffer())) : new Uint8Array(await res.arrayBuffer());
           return { name: enc.encode(nameFor(path, format).split('/').map(safe).join('/')), data };
         }));
         for (const { name, data } of got) {

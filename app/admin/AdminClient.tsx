@@ -5,7 +5,7 @@ import { saveBlob } from '@/lib/export';
 import { displayLabel, isEmployeeId } from '@/lib/auth';
 import { isNewDesign } from '@/lib/design';
 import type { AdminRow } from '../api/admin/list/route';
-import { TIFF_ZIP_MAX, UNFILED, canPickFolder, canSaveFile, jpegToPdf, jpegToTiff, pickFolder, pickZipFile, saveOneZip, saveToFolder, pdfName, sign, tifName, type Format, zipFiles, zipPath } from './zips';
+import { TIFF_ZIP_MAX, UNFILED, canPickFolder, canSaveFile, jpegToCmykPdf, jpegToTiff, pickFolder, pickZipFile, saveOneZip, saveToFolder, pdfName, sign, tifName, type Format, zipFiles, zipPath } from './zips';
 import './admin.css';
 
 /** Design-team view: two lists only. (Printer downloads, save problems and the database sync live at /admin/ops.) */
@@ -126,7 +126,7 @@ export default function AdminClient() {
         setMsg('Making the TIFF…');
         saveBlob(new Blob([(await jpegToTiff(await res.blob())) as BlobPart], { type: 'image/tiff' }), tifName(name));
         setMsg('');
-      } else if (as === 'pdf') saveBlob(new Blob([jpegToPdf(new Uint8Array(await res.arrayBuffer())) as BlobPart], { type: 'application/pdf' }), pdfName(name));
+      } else if (as === 'pdf') saveBlob(new Blob([await jpegToCmykPdf(new Uint8Array(await res.arrayBuffer())) as BlobPart], { type: 'application/pdf' }), pdfName(name));
       else saveBlob(await res.blob(), name);
     } catch {
       setMsg('Could not download that file. Please retry.');
@@ -257,7 +257,7 @@ export default function AdminClient() {
               <div className="ad-seg" role="group" aria-label="File format">
                 <button type="button" aria-pressed={format === 'jpg'} onClick={() => setFormat('jpg')}>JPEG</button>
                 <button type="button" aria-pressed={format === 'tif'} onClick={() => setFormat('tif')} title="Lossless, 300 ppi, for print">TIFF</button>
-                <button type="button" aria-pressed={format === 'pdf'} onClick={() => setFormat('pdf')} title="Same picture in a one-page PDF at 300 ppi, with the trim box set to the 4 mm bleed">PDF</button>
+                <button type="button" aria-pressed={format === 'pdf'} onClick={() => setFormat('pdf')} title="CMYK (FOGRA39 coated), one-page PDF at 300 ppi, lossless, with the trim box set to the 4 mm bleed">PDF · CMYK</button>
               </div>
             )}
             {canSaveFile() && <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={() => void saveAllOneZip()} title="One zip with everything, written straight to disk (no 60-file limit).">⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : tab !== 'photos' && format === 'pdf' ? 'PDF zip' : 'zip'})</button>}
