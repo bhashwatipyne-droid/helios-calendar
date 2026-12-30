@@ -1,4 +1,5 @@
 'use client';
+import { cityName } from '@/lib/city';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { saveBlob } from '@/lib/export';
@@ -54,7 +55,7 @@ export default function AdminClient() {
     }
     const d = (await r.json()) as { year: number; rows: AdminRow[] };
     // ARNs that aren't in the BDM sheet are kept out of this page (list, counts, downloads); they stay in storage and in /admin/ops.
-    setRows(d.rows.filter((r) => r.rm !== 'Unmapped' && !HIDDEN.has(r.id.replace(/^ARN-0+/, 'ARN-'))));
+    setRows(d.rows.filter((r) => r.rm !== 'Unmapped' && !HIDDEN.has(r.id.replace(/^ARN-0+/, 'ARN-'))).map((r) => ({ ...r, city: cityName(r.city, r.pincode) })));
     setYear(d.year);
     setState('ready');
   }, []);

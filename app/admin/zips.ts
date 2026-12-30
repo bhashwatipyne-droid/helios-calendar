@@ -1,5 +1,6 @@
 import { zipSync } from 'fflate';
 import { holeFor } from '@/lib/calendar';
+import { cityName } from '@/lib/city';
 import { encodeTiff } from '@/lib/tiff';
 import type { AdminRow } from '../api/admin/list/route';
 
@@ -8,8 +9,7 @@ export const UNFILED = 'Not filed yet (old files)';
 export const zipPath = (r: AdminRow, key: string) => {
   const file = key.split('/').pop() ?? key;
   const name = r.rm && key.startsWith('calendars/') ? `${r.rm}_${file}` : file;
-  const city = r.city.trim();
-  const folder = r.rm === 'Employees' ? 'Employees' : city && city.toLowerCase() !== 'unknown' ? city : 'No city';
+  const folder = r.rm === 'Employees' ? 'Employees' : cityName(r.city, r.pincode) || 'No city';
   return `${folder}/${name}`;
 };
 export const ist = (iso: string) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) : '');
