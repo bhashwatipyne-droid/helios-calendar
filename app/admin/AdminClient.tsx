@@ -6,6 +6,7 @@ import { saveBlob } from '@/lib/export';
 import { displayLabel, isEmployeeId } from '@/lib/auth';
 import { isNewDesign } from '@/lib/design';
 import type { AdminRow } from '../api/admin/list/route';
+import { isHidden } from '@/lib/hidden';
 import { TIFF_ZIP_MAX, UNFILED, canPickFolder, canSaveFile, jpegToCmykPdf, jpegToTiff, pickFolder, pickZipFile, saveOneZip, saveToFolder, pdfName, ist, sign, tifName, type Format, zipFiles, zipPath } from './zips';
 import './admin.css';
 
@@ -16,8 +17,6 @@ type Job = { title: string; done: number; total: number };
 
 const GRID = 24;
 const ROWS = 50;
-/** Entries hidden from this page on request (30 Dec 2026). They stay in storage and in /admin/ops. */
-const HIDDEN = new Set(['ARN-18523', 'ARN-135009', 'ARN-181278', 'ARN-184140', 'ARN-322929', 'EMP-abc_at_helioscapital.in', 'EMP-aaa_at_helioscapital.in', 'EMP-uhn_at_helioscapital.in']);
 const BIG_ZIP = 300; // files; above this the browser may run out of memory, so ask first
 const slug = (t: string) => t.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const fileName = (r: AdminRow) => `${slug(r.name || 'photo')}_${r.id}.jpg`;
@@ -55,7 +54,7 @@ export default function AdminClient() {
     }
     const d = (await r.json()) as { year: number; rows: AdminRow[] };
     // ARNs that aren't in the BDM sheet are kept out of this page (list, counts, downloads); they stay in storage and in /admin/ops.
-    setRows(d.rows.filter((r) => r.rm !== 'Unmapped' && !HIDDEN.has(r.id.replace(/^ARN-0+/, 'ARN-'))).map((r) => ({ ...r, city: cityName(r.city, r.pincode) })));
+    setRows(d.rows.filter((r) => r.rm !== 'Unmapped' && !isHidden(r.id)).map((r) => ({ ...r, city: cityName(r.city, r.pincode) })));
     setYear(d.year);
     setState('ready');
   }, []);

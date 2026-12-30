@@ -6,6 +6,7 @@ import { saveBlob } from '@/lib/export';
 import { holeFor } from '@/lib/calendar';
 import { displayLabel, isEmployeeId } from '@/lib/auth';
 import type { AdminRow } from '../api/admin/list/route';
+import { isHidden } from '@/lib/hidden';
 import { isNewDesign } from '@/lib/design';
 import { TIFF_ZIP_MAX, jpegToCmykPdf, jpegToTiff, pdfName, tifName, zipPath } from './zips';
 import './admin.css';
@@ -76,7 +77,7 @@ export default function OpsClient() {
       return setState('error');
     }
     const d = (await r.json()) as { year: number; rows: AdminRow[] };
-    setRows(d.rows);
+    setRows(d.rows.filter((r) => !isHidden(r.id)));
     setYear(d.year);
     setState('ready');
   }, []);
