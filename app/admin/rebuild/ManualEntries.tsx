@@ -282,7 +282,7 @@ export default function ManualEntries({ token, running, setRunning }: { token: s
         <div className="ad-pad" style={{ display: 'grid', gap: 18 }}>
           {items.map((it) => {
             const f = placeFolder(it.id);
-            const bad = problem(it);
+            const bad = it.state === 'saved' ? '' : problem(it); // once saved it naturally "already has a calendar"
             const rmPending = f?.p.rm === 'Pending';
             return (
               <div key={it.id} style={{ display: 'flex', gap: 20, flexWrap: 'wrap', borderTop: '1px solid #E6E2DA', paddingTop: 14, opacity: it.state === 'saved' ? 0.7 : 1 }}>
