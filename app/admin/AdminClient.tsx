@@ -33,6 +33,13 @@ export default function AdminClient() {
   const [format, setFormat] = useState<Format>('pdf'); // calendars tab: what Download gives
   const [shownCount, setShownCount] = useState(0);
   const sentinel = useRef<HTMLDivElement | null>(null);
+  const [topH, setTopH] = useState(0); // header height, so the toolbar can stick right under it
+  const topRef = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    const ro = new ResizeObserver(() => setTopH(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [urls, setUrls] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
@@ -213,7 +220,7 @@ export default function AdminClient() {
 
   return (
     <div className="ad">
-      <header className="ad-top">
+      <header className="ad-top" ref={topRef}>
         <div className="ad-top-in">
           <div className="ad-brand">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -243,33 +250,35 @@ export default function AdminClient() {
             </div>
           </div>
 
-          <div className="ad-bar ad-filters">
-            <Search value={q} onChange={setQ} placeholder="Search name, ARN, city or pincode" />
-            <select className="ad-select" value={rm} onChange={(e) => setRm(e.target.value)} aria-label="RM">
-              <option value="">All RMs</option>
-              {rmList.map((x) => <option key={x} value={x}>{x}</option>)}
-            </select>
-            <select className="ad-select" value={city} onChange={(e) => setCity(e.target.value)} aria-label="City">
-              <option value="">All cities</option>
-              {cityList.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <div className="ad-seg" role="group" aria-label="Login">
-              <button type="button" aria-pressed={portal === ''} onClick={() => setPortal('')}>Everyone</button>
-              <button type="button" aria-pressed={portal === 'mfd'} onClick={() => setPortal('mfd')}>Distributors</button>
-              <button type="button" aria-pressed={portal === 'employee'} onClick={() => setPortal('employee')}>Employees</button>
-            </div>
-          </div>
-          <div className="ad-bar ad-actions">
-            <span className="ad-count"><b>{shown.length.toLocaleString('en-IN')}</b> {noun}</span>
-            {filtered && <button type="button" className="ad-link" onClick={() => { setQ(''); setRm(''); setCity(''); setPortal(''); }}>Clear filters</button>}
-            <div className="ad-spacer" />
-            {tab !== 'photos' && (
-              <div className="ad-seg" role="group" aria-label="File format">
-                <button type="button" aria-pressed={format === 'pdf'} onClick={() => setFormat('pdf')} title="CMYK (FOGRA39 coated), one-page PDF at 300 ppi, lossless, with the trim box set to the 4 mm bleed">PDF · CMYK</button>
-                <button type="button" aria-pressed={format === 'tif'} onClick={() => setFormat('tif')} title="Lossless, 300 ppi, for print">TIFF</button>
+          <div className="ad-sticky" style={{ top: topH }}>
+            <div className="ad-bar ad-filters">
+              <Search value={q} onChange={setQ} placeholder="Search name, ARN, city or pincode" />
+              <select className="ad-select" value={rm} onChange={(e) => setRm(e.target.value)} aria-label="RM">
+                <option value="">All RMs</option>
+                {rmList.map((x) => <option key={x} value={x}>{x}</option>)}
+              </select>
+              <select className="ad-select" value={city} onChange={(e) => setCity(e.target.value)} aria-label="City">
+                <option value="">All cities</option>
+                {cityList.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <div className="ad-seg" role="group" aria-label="Login">
+                <button type="button" aria-pressed={portal === ''} onClick={() => setPortal('')}>Everyone</button>
+                <button type="button" aria-pressed={portal === 'mfd'} onClick={() => setPortal('mfd')}>Distributors</button>
+                <button type="button" aria-pressed={portal === 'employee'} onClick={() => setPortal('employee')}>Employees</button>
               </div>
-            )}
-            <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={canSaveFile() ? () => void saveAllOneZip() : downloadAll} title={canSaveFile() ? 'One zip with everything, written straight to disk (no 60-file limit).' : undefined}>⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : tab !== 'photos' && format === 'pdf' ? 'PDF zip' : 'zip'})</button>
+            </div>
+            <div className="ad-bar ad-actions">
+              <span className="ad-count"><b>{shown.length.toLocaleString('en-IN')}</b> {noun}</span>
+              {filtered && <button type="button" className="ad-link" onClick={() => { setQ(''); setRm(''); setCity(''); setPortal(''); }}>Clear filters</button>}
+              <div className="ad-spacer" />
+              {tab !== 'photos' && (
+                <div className="ad-seg" role="group" aria-label="File format">
+                  <button type="button" aria-pressed={format === 'pdf'} onClick={() => setFormat('pdf')} title="CMYK (FOGRA39 coated), one-page PDF at 300 ppi, lossless, with the trim box set to the 4 mm bleed">PDF · CMYK</button>
+                  <button type="button" aria-pressed={format === 'tif'} onClick={() => setFormat('tif')} title="Lossless, 300 ppi, for print">TIFF</button>
+                </div>
+              )}
+              <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={canSaveFile() ? () => void saveAllOneZip() : downloadAll} title={canSaveFile() ? 'One zip with everything, written straight to disk (no 60-file limit).' : undefined}>⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : tab !== 'photos' && format === 'pdf' ? 'PDF zip' : 'zip'})</button>
+            </div>
           </div>
 
           {shown.length === 0 ? (

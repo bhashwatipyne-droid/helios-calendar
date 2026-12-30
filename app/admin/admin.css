@@ -98,10 +98,15 @@
 .ad-spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #EAD9C8; border-top-color: var(--orange); animation: spin .8s linear infinite; }
 
 /* calendar toolbar: filters on one row, count and download on the next */
+.ad-sticky { z-index: 10; background: var(--card); border-bottom: 1px solid var(--line); }
+.ad-sticky .ad-actions { border-bottom: 0; }
+/* phones and very short windows keep it in the flow, or it would cover the calendars */
+@media (min-width: 721px) and (min-height: 500px) { .ad-sticky { position: sticky; box-shadow: 0 4px 10px rgba(0,0,0,.05); } }
+.ad-search input::-webkit-search-cancel-button { display: none; } /* we draw our own clear button */
 .ad-filters { gap: 10px; border-bottom: 0; padding-bottom: 10px; }
-.ad-filters .ad-search { flex: 1 1 260px; max-width: none; }
+.ad-filters .ad-search { flex: 1 1 200px; max-width: none; }
 .ad-filters .ad-search input, .ad-filters .ad-select, .ad-filters .ad-seg { height: 40px; }
-.ad-filters .ad-select { appearance: none; min-width: 170px; padding: 0 34px 0 12px; cursor: pointer;
+.ad-filters .ad-select { appearance: none; min-width: 150px; padding: 0 34px 0 12px; cursor: pointer;
   background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%236B645A' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center; }
 .ad-actions { gap: 12px; padding-top: 10px; padding-bottom: 10px; border-top: 1px solid var(--line2); background: #FCFBF9; }
 .ad-actions .ad-count b { color: var(--ink); font-size: 15px; }
