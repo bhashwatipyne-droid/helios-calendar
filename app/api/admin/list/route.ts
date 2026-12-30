@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { YEAR } from '@/lib/calendar';
-import { oneRowPerId, toRow, type AdminRow } from '@/lib/entries';
+import { oneRowPerId, photoDates, toRow, type AdminRow } from '@/lib/entries';
 import { PREFIX, PHOTO_PREFIX, parseKey, photoKey } from '@/lib/folders';
 import { listAll, r2 } from '@/lib/r2';
 
@@ -9,7 +9,9 @@ export type { AdminRow };
 export async function GET() {
   if (!r2()) return NextResponse.json({ error: 'Storage not configured.' }, { status: 503 });
 
-  const photos = new Set((await listAll(PHOTO_PREFIX)).map((o) => o.key));
+  const stored = await listAll(PHOTO_PREFIX);
+  const photos = new Set(stored.map((o) => o.key));
+  const dates = photoDates(stored);
   const all: AdminRow[] = [];
   for (const o of await listAll(PREFIX)) {
     const p = parseKey(o.key);
@@ -18,7 +20,8 @@ export async function GET() {
   }
   const byId = new Map<string, AdminRow[]>();
   for (const r of all) byId.set(r.id, [...(byId.get(r.id) ?? []), r]);
-  const rows = oneRowPerId(all).map((r) => {
+  const rows = oneRowPerId(all).map((one) => {
+    const r = { ...one, requested: dates.get(one.id) ?? '' };
     const older = (byId.get(r.id) ?? []).filter((x) => x.key !== r.key).sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated));
     return older.length ? { ...r, older: older.map((x) => ({ key: x.key, updated: x.updated })) } : r;
   });

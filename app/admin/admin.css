@@ -123,9 +123,11 @@
 button.ad-ph-reset, .ad-ph button.img { border: 0; padding: 0; cursor: zoom-in; font: inherit; display: block; width: 100%; flex: none; position: relative; }
 .ad-grid.thumbs .ad-ph .img img { position: absolute; inset: 0; }
 /* Not ".cal": that is the calendar preview's class in globals.css, which fixes the height and clips the grid. */
-.ad-grid.thumbs { display: flex; flex-wrap: wrap; align-items: stretch; }
+.ad-grid.thumbs { display: flex; flex-wrap: wrap; align-items: flex-start; }
 .ad-grid.thumbs figcaption { flex: 1; }
 .ad-grid.thumbs figcaption .addr { overflow-wrap: anywhere; }
+.ad-grid.thumbs .addr summary { cursor: pointer; color: #B4510F; font-weight: 700; }
+.ad-grid.thumbs .addr span { display: block; }
 .ad-grid.thumbs .ad-ph { width: 236px; }
 .ad-grid.thumbs .ad-ph .img { aspect-ratio: 2101 / 2701; }
 .ad-ph .acts { margin-top: 4px; }

@@ -1,5 +1,5 @@
 import { employeeEmail } from '@/lib/auth';
-import { photoKey, placeOf, type ParsedKey } from '@/lib/folders';
+import { PHOTO_PREFIX, parseKey, photoKey, placeOf, type ParsedKey } from '@/lib/folders';
 
 /** One stored calendar, as the admin table, the exports and the D1 `entries` table show it. */
 export type AdminRow = {
@@ -13,6 +13,7 @@ export type AdminRow = {
   address: string;
   updated: string;
   size: number;
+  requested?: string; // when the form was submitted (from the stored photo); empty if not recorded
   older?: { key: string; updated: string }[]; // other stored copies of this person's calendar, newest first (admin list only)
 };
 
@@ -68,4 +69,18 @@ export function oneRowPerId(rows: AdminRow[]): AdminRow[] {
     if (a > b || (a === b && !!r.rm && !cur.rm)) best.set(r.id, r);
   }
   return rows.filter((r) => best.get(r.id) === r);
+}
+
+/**
+ * When each person sent the form, by id. Rebuilds rewrite calendars but never photos, so the photo's save time is the
+ * submission time; a photo copied to a new RM folder keeps its old copy, so the earliest one wins.
+ */
+export function photoDates(photos: { key: string; lastModified: string }[]) {
+  const first = new Map<string, string>();
+  for (const o of photos) {
+    const id = parseKey(o.key, PHOTO_PREFIX)?.id;
+    const cur = id ? first.get(id) : undefined;
+    if (id && (!cur || Date.parse(o.lastModified) < Date.parse(cur))) first.set(id, o.lastModified);
+  }
+  return first;
 }

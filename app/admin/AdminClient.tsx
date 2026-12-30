@@ -28,6 +28,7 @@ export default function AdminClient() {
   const [tab, setTab] = useState<Tab>('new');
   const [q, setQ] = useState('');
   const [rm, setRm] = useState('');
+  const [city, setCity] = useState('');
   const [portal, setPortal] = useState<Portal>('');
   const [format, setFormat] = useState<Format>('jpg'); // calendars tab: what Download gives
   const [shownCount, setShownCount] = useState(0);
@@ -58,26 +59,29 @@ export default function AdminClient() {
   const base = tab === 'photos' ? withPhoto : tab === 'new' ? newDesign : tab === 'emp' ? employees : oldDesign;
 
   const rmList = useMemo(() => [...new Set(base.map((r) => r.rm || UNFILED))].sort((a, b) => (a === UNFILED ? 1 : b === UNFILED ? -1 : a.localeCompare(b))), [base]);
+  const cityList = useMemo(() => [...new Set(base.filter((r) => !rm || (r.rm || UNFILED) === rm).map((r) => r.city).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [base, rm]);
   const needle = q.trim().toLowerCase();
   const shown = useMemo(
     () =>
       base.filter(
         (r) =>
           (!rm || (r.rm || UNFILED) === rm) &&
+          (!city || r.city === city) &&
           (portal === 'employee' ? isEmployeeId(r.id) : portal === 'mfd' ? !isEmployeeId(r.id) : true) &&
           (!needle || `${displayLabel(r.id)} ${r.id} ${r.name} ${r.city} ${r.pincode} ${r.address}`.toLowerCase().includes(needle)),
       ),
-    [base, rm, portal, needle],
+    [base, rm, city, portal, needle],
   );
   const size = tab === 'photos' ? GRID : ROWS;
   const visible = Math.max(shownCount, size);
   const pageRows = shown.slice(0, visible);
   const more = visible < shown.length;
-  const filtered = !!(needle || rm || portal);
-  useEffect(() => setShownCount(0), [tab, q, rm, portal]);
+  const filtered = !!(needle || rm || city || portal);
+  useEffect(() => setShownCount(0), [tab, q, rm, city, portal]);
   useEffect(() => {
     setRm('');
   }, [tab]);
+  useEffect(() => setCity(''), [tab, rm]);
 
   // Infinite scroll: reveal the next batch when the bottom marker nears the screen.
   useEffect(() => {
@@ -133,7 +137,7 @@ export default function AdminClient() {
     }
   }
 
-  const tag = `${portal === 'employee' ? 'employees-' : portal === 'mfd' ? 'mfd-' : ''}${rm ? `${slug(rm)}-` : ''}${needle ? 'search-' : ''}${filtered ? '' : 'all-'}`;
+  const tag = `${portal === 'employee' ? 'employees-' : portal === 'mfd' ? 'mfd-' : ''}${rm ? `${slug(rm)}-` : ''}${city ? `${slug(city)}-` : ''}${needle ? 'search-' : ''}${filtered ? '' : 'all-'}`;
   const sorted = useMemo(() => [...shown].sort((a, b) => (a.rm || UNFILED).localeCompare(b.rm || UNFILED) || a.city.localeCompare(b.city) || a.id.localeCompare(b.id)), [shown]);
 
   async function run(title: string, count: number, build: (onProgress: (n: number) => void) => Promise<Blob>, name: string) {
@@ -245,12 +249,16 @@ export default function AdminClient() {
               <option value="">All RMs</option>
               {rmList.map((x) => <option key={x} value={x}>{x}</option>)}
             </select>
+            <select className="ad-select" value={city} onChange={(e) => setCity(e.target.value)} aria-label="City">
+              <option value="">All cities</option>
+              {cityList.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
             <div className="ad-seg" role="group" aria-label="Login">
               <button type="button" aria-pressed={portal === ''} onClick={() => setPortal('')}>Everyone</button>
               <button type="button" aria-pressed={portal === 'mfd'} onClick={() => setPortal('mfd')}>Distributors</button>
               <button type="button" aria-pressed={portal === 'employee'} onClick={() => setPortal('employee')}>Employees</button>
             </div>
-            {filtered && <button type="button" className="ad-link" onClick={() => { setQ(''); setRm(''); setPortal(''); }}>Clear filters</button>}
+            {filtered && <button type="button" className="ad-link" onClick={() => { setQ(''); setRm(''); setCity(''); setPortal(''); }}>Clear filters</button>}
             <div className="ad-spacer" />
             <span className="ad-count">{shown.length.toLocaleString('en-IN')} {noun}</span>
             {tab !== 'photos' && (
@@ -297,8 +305,15 @@ export default function AdminClient() {
                     <b>{r.name || '—'}</b>
                     <span>{who(r)}</span>
                     <span><span className="mute">RM: </span>{r.rm || UNFILED}</span>
-                    {(r.city || r.pincode) && <span><span className="mute">City: </span>{[r.city, r.pincode].filter(Boolean).join(' - ')}</span>}
-                    {r.address && <span className="addr"><span className="mute">Address: </span>{r.address}</span>}
+                    {r.pincode && <span><span className="mute">Pin: </span>{r.pincode}</span>}
+                    <span><span className="mute">Requested: </span>{r.requested ? new Date(r.requested).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }) : 'not recorded'}</span>
+                    {(r.address || r.city) && (
+                      <details className="addr">
+                        <summary>Address</summary>
+                        {r.address && <span>{r.address}</span>}
+                        {r.city && <span className="mute">{r.city}</span>}
+                      </details>
+                    )}
                     <span className="acts">
                       <button type="button" className="ad-link" onClick={() => void open(r.key)}>Open</button>
                       <span className="mute"> · </span>
