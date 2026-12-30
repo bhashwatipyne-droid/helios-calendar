@@ -15,6 +15,8 @@ type Job = { title: string; done: number; total: number };
 
 const GRID = 24;
 const ROWS = 50;
+/** Entries hidden from this page on request (30 Dec 2026). They stay in storage and in /admin/ops. */
+const HIDDEN = new Set(['ARN-18524', 'ARN-135009', 'ARN-181278', 'ARN-184140', 'ARN-322929']);
 const BIG_ZIP = 300; // files; above this the browser may run out of memory, so ask first
 const slug = (t: string) => t.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const fileName = (r: AdminRow) => `${slug(r.name || 'photo')}_${r.id}.jpg`;
@@ -52,7 +54,7 @@ export default function AdminClient() {
     }
     const d = (await r.json()) as { year: number; rows: AdminRow[] };
     // ARNs that aren't in the BDM sheet are kept out of this page (list, counts, downloads); they stay in storage and in /admin/ops.
-    setRows(d.rows.filter((r) => r.rm !== 'Unmapped'));
+    setRows(d.rows.filter((r) => r.rm !== 'Unmapped' && !HIDDEN.has(r.id.replace(/^ARN-0+/, 'ARN-'))));
     setYear(d.year);
     setState('ready');
   }, []);
