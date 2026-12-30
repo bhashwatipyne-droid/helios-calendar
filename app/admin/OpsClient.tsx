@@ -385,7 +385,6 @@ export default function OpsClient() {
               </div>
               <div className="ad-seg" role="group" aria-label="Calendar format">
                 <button type="button" aria-pressed={fmt === 'jpg'} onClick={() => setFmt('jpg')}>JPEG</button>
-                <button type="button" aria-pressed={fmt === 'tif'} onClick={() => setFmt('tif')} title={`Lossless, 300 ppi. Zips hold up to ${TIFF_ZIP_MAX} calendars each (about 10 MB per file).`}>TIFF</button>
                 <button type="button" aria-pressed={fmt === 'pdf'} onClick={() => setFmt('pdf')} title="CMYK (FOGRA39 coated) one-page PDF per calendar at 300 ppi, trim box set to the 4 mm bleed.">PDF · CMYK</button>
               </div>
               <div className="ad-spacer" />

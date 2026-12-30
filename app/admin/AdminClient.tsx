@@ -32,7 +32,7 @@ export default function AdminClient() {
   const [rm, setRm] = useState('');
   const [city, setCity] = useState('');
   const [portal, setPortal] = useState<Portal>('');
-  const [format, setFormat] = useState<Format>('pdf'); // calendars tab: what Download gives
+  const format = 'pdf' as Format; // calendars download as CMYK PDF only
   const [shownCount, setShownCount] = useState(0);
   const sentinel = useRef<HTMLDivElement | null>(null);
   const [topH, setTopH] = useState(0); // header height, so the toolbar can stick right under it
@@ -274,13 +274,7 @@ export default function AdminClient() {
               <span className="ad-count"><b>{shown.length.toLocaleString('en-IN')}</b> {noun}</span>
               {filtered && <button type="button" className="ad-link" onClick={() => { setQ(''); setRm(''); setCity(''); setPortal(''); }}>Clear filters</button>}
               <div className="ad-spacer" />
-              {tab !== 'photos' && (
-                <div className="ad-seg" role="group" aria-label="File format">
-                  <button type="button" aria-pressed={format === 'pdf'} onClick={() => setFormat('pdf')} title="CMYK (FOGRA39 coated), one-page PDF at 300 ppi, lossless, with the trim box set to the 4 mm bleed">PDF · CMYK</button>
-                  <button type="button" aria-pressed={format === 'tif'} onClick={() => setFormat('tif')} title="Lossless, 300 ppi, for print">TIFF</button>
-                </div>
-              )}
-              <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={canSaveFile() ? () => void saveAllOneZip() : downloadAll} title={canSaveFile() ? 'One zip with everything, written straight to disk (no 60-file limit).' : undefined}>⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : tab !== 'photos' && format === 'pdf' ? 'PDF zip' : 'zip'})</button>
+              <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={canSaveFile() ? () => void saveAllOneZip() : downloadAll} title={canSaveFile() ? 'One zip with everything, written straight to disk (no 60-file limit).' : undefined}>⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : tab !== 'photos' && format === 'pdf' ? 'CMYK PDF zip' : 'zip'})</button>
             </div>
           </div>
 
