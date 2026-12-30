@@ -113,6 +113,7 @@ export default function ManualEntries({ token, running, setRunning }: { token: s
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [note, setNote] = useState('');
   const [saved, setSaved] = useState<string[]>([]);
+  const [replace, setReplace] = useState(false); // on = re-cropped photos may overwrite calendars that are already saved
   const queue = useRef<Promise<void>>(Promise.resolve());
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const sigs = useRef<Record<string, string>>({});
@@ -183,6 +184,7 @@ export default function ManualEntries({ token, running, setRunning }: { token: s
   const problem = (it: Item): string => {
     if (!it.img) return it.why ?? 'file could not be read';
     if (!placeOf(it.id)) return 'not in the BDM sheet, so there is no folder for it';
+    if (replace && existing?.has(it.id)) return ''; // same key, so the new calendar and photo take the old ones' place
     if (existing?.has(it.id) || (!isEmployeeId(it.id) && existing?.has(`ARN-${it.id.slice(4).padStart(6, '0')}`))) return 'already has a calendar saved';
     return '';
   };
@@ -264,8 +266,12 @@ export default function ManualEntries({ token, running, setRunning }: { token: s
           <input type="file" accept="image/*" multiple hidden onChange={(e) => { void pick(e.target.files); e.target.value = ''; }} aria-label="Choose photos" />
         </label>
         <button type="button" className="ad-btn primary" disabled={running || !token.trim() || !todo.length} onClick={() => void saveAll()}>
-          Save {todo.length} calendar{todo.length === 1 ? '' : 's'}
+          {replace ? 'Save / replace' : 'Save'} {todo.length} calendar{todo.length === 1 ? '' : 's'}
         </button>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 14 }}>
+          <input type="checkbox" checked={replace} disabled={running} onChange={(e) => setReplace(e.target.checked)} />
+          Replace calendars that are already saved
+        </label>
         {!token.trim() && <span className="ad-count">Enter the token at the top to save.</span>}
       </div>
       {note && <div className="ad-alert" role="status"><span>{note}</span></div>}
@@ -293,6 +299,7 @@ export default function ManualEntries({ token, running, setRunning }: { token: s
                   <div style={{ fontSize: 13, color: '#5b5750' }}>File: {it.fileName}{it.img ? ` · ${it.img.naturalWidth}×${it.img.naturalHeight}` : ''}</div>
                   {rmPending && <div style={{ fontSize: 13, color: '#9a5b00', marginTop: 4 }}>RM is &quot;Pending&quot; in the sheet, so this is filed under Pending until the RM is known.</div>}
                   {!sharp(it) && !bad && <div style={{ fontSize: 13, color: '#9a5b00', marginTop: 4 }}>This crop is smaller than the photo opening (973 px), so it may print a little soft. Zoom out if you can.</div>}
+                  {!bad && it.state === 'ready' && existing?.has(it.id) && <div style={{ fontSize: 13, color: '#9a5b00', marginTop: 4 }}>Will replace the calendar and photo already saved.</div>}
                   {bad && <div style={{ fontSize: 13, color: '#b00020', marginTop: 4 }}>Will not be saved: {bad}.</div>}
                   <div style={{ fontSize: 13, marginTop: 6 }}>
                     {it.state === 'saving' && 'Saving…'}
