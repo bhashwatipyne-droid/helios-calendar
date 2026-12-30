@@ -51,7 +51,8 @@ export default function AdminClient() {
       return setState('error');
     }
     const d = (await r.json()) as { year: number; rows: AdminRow[] };
-    setRows(d.rows);
+    // ARNs that aren't in the BDM sheet are kept out of this page (list, counts, downloads); they stay in storage and in /admin/ops.
+    setRows(d.rows.filter((r) => r.rm !== 'Unmapped'));
     setYear(d.year);
     setState('ready');
   }, []);
