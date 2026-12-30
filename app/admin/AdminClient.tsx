@@ -163,7 +163,7 @@ export default function AdminClient() {
       setJob(null);
     }
   }
-  /** Saves every shown file straight into a folder the user picks (RM/City/file), no zip, no size limit. Re-running on the same folder skips what is already there. */
+  /** Saves every shown file straight into a folder the user picks (City/file), no zip, no size limit. Re-running on the same folder skips what is already there. */
   async function saveAllToFolder() {
     if (job) return;
     const fmt: Format = tab === 'photos' ? 'jpg' : format;
@@ -249,7 +249,7 @@ export default function AdminClient() {
           <div className="ad-card-h">
             <div>
               <h2>{tab === 'photos' ? 'Photos users placed in their calendar' : tab === 'new' ? 'Finished calendars on the new design' : tab === 'emp' ? 'Employee calendars' : 'Finished calendars on the old design'}</h2>
-              <p>{tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : tab === 'emp' ? 'Everyone who logged in as an employee, newest design or not. Filter, open or download them here like any other calendar; the download follows the same folders (Employees / name).' : tab === 'new' ? 'New design, 2195 × 2795 with 4 mm bleed and crop marks. Click one to open it full size. Use the RM filter to download in smaller zips.' : 'Saved before the design change: 2101 × 2701, no bleed or crop marks. Kept separate so they are not mixed into print files.'}</p>
+              <p>{tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : tab === 'emp' ? 'Everyone who logged in as an employee, newest design or not. Filter, open or download them here like any other calendar; the download follows the same folders (one Employees folder).' : tab === 'new' ? 'New design, 2195 × 2795 with 4 mm bleed and crop marks. Click one to open it full size. Use the RM filter to download in smaller zips.' : 'Saved before the design change: 2101 × 2701, no bleed or crop marks. Kept separate so they are not mixed into print files.'}</p>
             </div>
           </div>
 

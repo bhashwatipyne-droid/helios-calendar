@@ -4,11 +4,13 @@ import { encodeTiff } from '@/lib/tiff';
 import type { AdminRow } from '../api/admin/list/route';
 
 export const UNFILED = 'Not filed yet (old files)';
-/** Where a file sits in a zip: RM/City/<RM>_<Dealer>_<ARN>.ext for calendars (the design team's Output tree); photos keep their plain name. */
+/** Where a file sits in a zip or folder: City/<RM>_<Dealer>_<ARN>.ext for calendars, Employees/... for staff; photos keep their plain name. */
 export const zipPath = (r: AdminRow, key: string) => {
   const file = key.split('/').pop() ?? key;
   const name = r.rm && key.startsWith('calendars/') ? `${r.rm}_${file}` : file;
-  return `${r.rm || UNFILED}/${r.city ? `${r.city}/` : ''}${name}`;
+  const city = r.city.trim();
+  const folder = r.rm === 'Employees' ? 'Employees' : city && city.toLowerCase() !== 'unknown' ? city : 'No city';
+  return `${folder}/${name}`;
 };
 export const ist = (iso: string) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) : '');
 
@@ -196,7 +198,7 @@ export const pickFolder = () => (window as unknown as { showDirectoryPicker(o: {
 const safe = (s: string) => s.replace(/[\\/:*?"<>|]/g, '_').trim() || '_';
 
 /**
- * Writes each file straight into a folder on disk (RM/City/file), one at a time, so there is no zip and no size limit.
+ * Writes each file straight into a folder on disk (City/file), one at a time, so there is no zip and no size limit.
  * Files already there are skipped, so a stopped run can be started again on the same folder.
  */
 export async function saveToFolder(root: DirHandle, entries: { key: string; path: string }[], onProgress: (done: number) => void, format: Format = 'jpg'): Promise<{ skipped: number }> {
