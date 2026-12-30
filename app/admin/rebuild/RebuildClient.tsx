@@ -10,6 +10,7 @@ import type { AdminRow } from '../../api/admin/list/route';
 import { jpegToTiff, sign } from '../zips';
 import ManualEntries from './ManualEntries';
 import NewFront from './NewFront';
+import Remap from './Remap';
 import '../admin.css';
 
 const CONCURRENCY = 2;
@@ -253,6 +254,7 @@ export default function RebuildClient() {
 
         {note && <div className="ad-alert" role="status"><span>{note}</span></div>}
 
+        {allRows.length > 0 && <Remap rows={allRows} token={token} running={running} setRunning={setRunning} />}
         {allRows.length > 0 && <NewFront rows={allRows} token={token} running={running} setRunning={setRunning} />}
 
         <ManualEntries token={token} running={running} setRunning={setRunning} />

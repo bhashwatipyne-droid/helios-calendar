@@ -17,6 +17,9 @@ export const backupKeyOf = (key: string) => BACKUP_PREFIX + key.slice(PREFIX.len
 export const frontBackupKeyOf = (key: string) => `calendars-front-24dec/${YEAR}/${key.slice(PREFIX.length)}`;
 export const isBackupKey = (key: string) => key.startsWith(BACKUP_PREFIX) && key.endsWith('.jpg') && key.length < 320 && !key.includes('..') && /^[A-Za-z0-9 ._+/-]+$/.test(key) && !key.includes('//');
 
+/** Where a calendar goes when it is moved out of an old RM folder (written only by /api/admin/remap). */
+export const remapBackupKeyOf = (key: string) => `calendars-old-mapping/${YEAR}/${key.slice(PREFIX.length)}`;
+
 /** Safe single path segment: letters, digits, space . _ - only; everything else becomes "-". */
 export function seg(s: string, max = 60): string {
   const v = s.replace(/[^A-Za-z0-9 ._-]+/g, '-').replace(/\s+/g, ' ').replace(/-{2,}/g, '-').replace(/^[ .-]+|[ .-]+$/g, '').slice(0, max).trim();
