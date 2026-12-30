@@ -1,4 +1,4 @@
-import { normaliseEmployeeEmail } from '@/lib/auth';
+import { nameOnlyId, normaliseEmployeeEmail } from '@/lib/auth';
 /** The calendar's photo is a 4:3 picture; a person's file is cut to that shape here. */
 export const CROP_ASPECT = 4 / 3;
 /** Widest stored photo (same cap as photoToJpeg). */
@@ -35,7 +35,11 @@ export function idFromFileName(name: string): string {
   const arn = arnFromFileName(name);
   if (arn) return arn;
   const m = name.match(/[A-Za-z0-9][A-Za-z0-9._+-]*@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
-  if (!m) return '';
+  if (!m) {
+    // No email known: "Employee - Ashutosh M.jpg" is filed under the name alone.
+    const n = name.match(/^Employee\s*[-_]\s*(.+?)(?:\s*\(\d+\))?\.(?:jpe?g|png|webp|heic)$/i);
+    return (n && nameOnlyId(n[1])) || '';
+  }
   const trimmed = m[0].replace(/(\.(jpe?g|png|webp|heic))+$/i, '');
   return normaliseEmployeeEmail(trimmed) ?? '';
 }

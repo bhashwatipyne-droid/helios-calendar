@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { calendarKey, photoKey, placeOf } from '@/lib/folders';
-import { employeeEmail, isEmployeeId, normaliseEmployeeEmail } from '@/lib/auth';
+import { employeeEmail, isEmployeeId, isNameOnlyId, normaliseEmployeeEmail } from '@/lib/auth';
 import { rebuildDenied } from '@/lib/rebuild-auth';
 import { presign } from '@/lib/r2';
 
@@ -12,9 +12,9 @@ export const dynamic = 'force-dynamic';
  * pointed somewhere else. ARNs that are not in the sheet are refused. Same token switch as the rebuild route.
  * Body: { ids: string[] }  ->  { urls: { id, calendar: {key,url}, photo: {key,url} }[] }
  */
-/** An ARN that is in the BDM sheet, or an EMP id that is exactly what a corporate email turns into. */
+/** An ARN that is in the BDM sheet, or an EMP id that is exactly what a corporate email (or a name, when the email isn't known) turns into. */
 const okId = (i: unknown): i is string =>
-  typeof i === 'string' && (isEmployeeId(i) ? normaliseEmployeeEmail(employeeEmail(i)) === i : /^ARN-[1-9]\d{2,7}$/.test(i) && !!placeOf(i));
+  typeof i === 'string' && (isEmployeeId(i) ? isNameOnlyId(i) || normaliseEmployeeEmail(employeeEmail(i)) === i : /^ARN-[1-9]\d{2,7}$/.test(i) && !!placeOf(i));
 
 export async function POST(req: Request) {
   const denied = rebuildDenied(req);

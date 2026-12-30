@@ -1,4 +1,4 @@
-import { employeeEmail } from '@/lib/auth';
+import { employeeEmail, isNameOnlyId } from '@/lib/auth';
 import { PHOTO_PREFIX, parseKey, photoKey, placeOf, type ParsedKey } from '@/lib/folders';
 
 /** One stored calendar, as the admin table, the exports and the D1 `entries` table show it. */
@@ -32,6 +32,7 @@ function ist(iso: string) {
 }
 function note(r: AdminRow) {
   if (SUSPECT.has(r.id)) return 'Employee; looks like a test entry';
+  if (isNameOnlyId(r.id)) return 'Employee; added by name, email not known';
   if (r.id.startsWith('EMP-')) return 'Employee';
   if (r.rm === 'Unmapped') return 'ARN not in BDM sheet';
   if (!r.rm) return 'Old file, not yet filed';

@@ -29,8 +29,20 @@ export const STORED_ID_RE = /^(ARN-\d{3,7}|EMP-[a-z0-9._+-]+_at_[a-z0-9.-]+|[6-9
 
 export const isEmployeeId = (id: string) => id.startsWith('EMP-');
 
+/**
+ * Employees added by hand whose email isn't known: EMP-<first-last>_at_no-email. The domain can never pass
+ * normaliseEmployeeEmail, so nobody can log in as one; the admin shows the name instead of an email.
+ */
+const NAME_ONLY = /^EMP-[a-z0-9]+(?:-[a-z0-9]+)*_at_no-email$/;
+export const isNameOnlyId = (id: string) => NAME_ONLY.test(id);
+export function nameOnlyId(name: string): string | null {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
+  return slug ? `EMP-${slug}_at_no-email` : null;
+}
+
 /** EMP-<name>_at_<domain> back to the email. The name itself may contain "_at_", a domain can't, so split at the last one. */
 export function employeeEmail(id: string): string {
+  if (isNameOnlyId(id)) return id.slice(4, id.lastIndexOf('_at_')).split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
   const at = id.lastIndexOf('_at_');
   return `${id.slice(4, at)}@${id.slice(at + 4)}`;
 }
