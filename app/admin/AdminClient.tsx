@@ -286,7 +286,7 @@ export default function AdminClient() {
               ))}
             </div>
           ) : (
-            <div className="ad-grid cal">
+            <div className="ad-grid thumbs">
               {pageRows.map((r) => (
                 <figure key={r.key} className="ad-ph">
                   <button type="button" className="img" title="Open full size" onClick={() => void open(r.key)}>
@@ -296,7 +296,9 @@ export default function AdminClient() {
                   <figcaption>
                     <b>{r.name || '—'}</b>
                     <span>{who(r)}</span>
-                    <span className="mute">{[r.rm || UNFILED, r.city].filter(Boolean).join(' · ')}</span>
+                    <span><span className="mute">RM: </span>{r.rm || UNFILED}</span>
+                    {(r.city || r.pincode) && <span><span className="mute">City: </span>{[r.city, r.pincode].filter(Boolean).join(' - ')}</span>}
+                    {r.address && <span className="addr"><span className="mute">Address: </span>{r.address}</span>}
                     <span className="acts">
                       <button type="button" className="ad-link" onClick={() => void open(r.key)}>Open</button>
                       <span className="mute"> · </span>

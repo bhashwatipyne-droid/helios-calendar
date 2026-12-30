@@ -121,11 +121,15 @@
 .ad-ph figcaption code { font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .ad-ph figcaption .ad-link { align-self: flex-start; margin-top: 4px; }
 button.ad-ph-reset, .ad-ph button.img { border: 0; padding: 0; cursor: zoom-in; font: inherit; display: block; width: 100%; flex: none; position: relative; }
-.ad-grid.cal .ad-ph .img img { position: absolute; inset: 0; }
-.ad-grid.cal { display: flex; flex-wrap: wrap; align-items: flex-start; }
-.ad-grid.cal .ad-ph { width: 236px; }
-.ad-grid.cal .ad-ph .img { aspect-ratio: 2101 / 2701; }
+.ad-grid.thumbs .ad-ph .img img { position: absolute; inset: 0; }
+/* Not ".cal": that is the calendar preview's class in globals.css, which fixes the height and clips the grid. */
+.ad-grid.thumbs { display: flex; flex-wrap: wrap; align-items: stretch; }
+.ad-grid.thumbs figcaption { flex: 1; }
+.ad-grid.thumbs figcaption .addr { overflow-wrap: anywhere; }
+.ad-grid.thumbs .ad-ph { width: 236px; }
+.ad-grid.thumbs .ad-ph .img { aspect-ratio: 2101 / 2701; }
 .ad-ph .acts { margin-top: 4px; }
+.ad-grid.thumbs figcaption .acts:first-of-type { margin-top: auto; padding-top: 4px; }
 .ad-ph .acts .ad-link { margin-top: 0; }
-@media (max-width: 720px) { .ad-grid.cal .ad-ph { width: calc(50% - 5px); }
+@media (max-width: 720px) { .ad-grid.thumbs .ad-ph { width: calc(50% - 5px); }
   .ad-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 10px; } }
