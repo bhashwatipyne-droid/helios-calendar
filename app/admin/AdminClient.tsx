@@ -152,7 +152,7 @@ export default function AdminClient() {
 
   async function run(title: string, count: number, build: (onProgress: (n: number) => void) => Promise<Blob>, name: string) {
     if (job) return;
-    if (count > BIG_ZIP && !confirm(`This zip has ${count.toLocaleString('en-IN')} files. Very large zips can fail in the browser. Narrow it by RM first if it does.\n\nContinue?`)) return;
+    if (count > BIG_ZIP && !confirm(`This zip has ${count.toLocaleString('en-IN')} files. Very large zips can fail in the browser. Narrow it by city first if it does.\n\nContinue?`)) return;
     setJob({ title, done: 0, total: count });
     setMsg('');
     try {
@@ -203,7 +203,7 @@ export default function AdminClient() {
   const downloadAll = () => {
     const fmt: Format = tab === 'photos' ? 'jpg' : format;
     const tif = fmt === 'tif';
-    if (tif && shown.length > TIFF_ZIP_MAX) { setMsg(`A TIFF zip can hold up to ${TIFF_ZIP_MAX} calendars at a time (each is about 10 MB). Use “Save all as one zip” (Chrome) for everything at once, or narrow it with the RM filter.`); return; }
+    if (tif && shown.length > TIFF_ZIP_MAX) { setMsg(`A TIFF zip can hold up to ${TIFF_ZIP_MAX} calendars at a time (each is about 10 MB). Use “Save all as one zip” (Chrome) for everything at once, or narrow it with the City filter.`); return; }
     const kind = tab === 'photos' ? 'photos' : tab === 'new' ? 'calendars-new-design' : tab === 'emp' ? 'calendars-employees' : 'calendars-old-design';
     const entries = sorted.map((r) => { const key = tab === 'photos' ? r.photoKey : r.key; return { key, path: zipPath(r, key) }; });
     void run(tab === 'photos' ? 'photos' : 'calendars', entries.length, (p) => zipFiles(entries, p, fmt), `helios-${year}-${kind}${tif ? '-tiff' : fmt === 'pdf' ? '-pdf' : ''}-${tag}${new Date().toISOString().slice(0, 10)}.zip`);
@@ -249,17 +249,13 @@ export default function AdminClient() {
           <div className="ad-card-h">
             <div>
               <h2>{tab === 'photos' ? 'Photos users placed in their calendar' : tab === 'new' ? 'Finished calendars on the new design' : tab === 'emp' ? 'Employee calendars' : 'Finished calendars on the old design'}</h2>
-              <p>{tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : tab === 'emp' ? 'Everyone who logged in as an employee, newest design or not. Filter, open or download them here like any other calendar; the download follows the same folders (one Employees folder).' : tab === 'new' ? 'New design, 2195 × 2795 with 4 mm bleed and crop marks. Click one to open it full size. Use the RM filter to download in smaller zips.' : 'Saved before the design change: 2101 × 2701, no bleed or crop marks. Kept separate so they are not mixed into print files.'}</p>
+              <p>{tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : tab === 'emp' ? 'Everyone who logged in as an employee, newest design or not. Filter, open or download them here like any other calendar; the download follows the same folders (one Employees folder).' : tab === 'new' ? 'New design, 2195 × 2795 with 4 mm bleed and crop marks. Click one to open it full size. Use the City filter to download in smaller zips.' : 'Saved before the design change: 2101 × 2701, no bleed or crop marks. Kept separate so they are not mixed into print files.'}</p>
             </div>
           </div>
 
           <div className="ad-sticky" style={{ top: topH }}>
             <div className="ad-bar ad-filters">
               <Search value={q} onChange={setQ} placeholder="Search name, ARN, city or pincode" />
-              <select className="ad-select" value={rm} onChange={(e) => setRm(e.target.value)} aria-label="RM">
-                <option value="">All RMs</option>
-                {rmList.map((x) => <option key={x} value={x}>{x}</option>)}
-              </select>
               <select className="ad-select" value={city} onChange={(e) => setCity(e.target.value)} aria-label="City">
                 <option value="">All cities</option>
                 {cityList.map((c) => <option key={c} value={c}>{c}</option>)}
