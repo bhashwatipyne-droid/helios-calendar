@@ -30,7 +30,7 @@ export default function AdminClient() {
   const [rm, setRm] = useState('');
   const [city, setCity] = useState('');
   const [portal, setPortal] = useState<Portal>('');
-  const [format, setFormat] = useState<Format>('jpg'); // calendars tab: what Download gives
+  const [format, setFormat] = useState<Format>('pdf'); // calendars tab: what Download gives
   const [shownCount, setShownCount] = useState(0);
   const sentinel = useRef<HTMLDivElement | null>(null);
   const [urls, setUrls] = useState<Record<string, string>>({});
@@ -243,8 +243,8 @@ export default function AdminClient() {
             </div>
           </div>
 
-          <div className="ad-bar">
-            <Search value={q} onChange={setQ} placeholder="Search name, ARN, city, pincode" />
+          <div className="ad-bar ad-filters">
+            <Search value={q} onChange={setQ} placeholder="Search name, ARN, city or pincode" />
             <select className="ad-select" value={rm} onChange={(e) => setRm(e.target.value)} aria-label="RM">
               <option value="">All RMs</option>
               {rmList.map((x) => <option key={x} value={x}>{x}</option>)}
@@ -258,18 +258,18 @@ export default function AdminClient() {
               <button type="button" aria-pressed={portal === 'mfd'} onClick={() => setPortal('mfd')}>Distributors</button>
               <button type="button" aria-pressed={portal === 'employee'} onClick={() => setPortal('employee')}>Employees</button>
             </div>
+          </div>
+          <div className="ad-bar ad-actions">
+            <span className="ad-count"><b>{shown.length.toLocaleString('en-IN')}</b> {noun}</span>
             {filtered && <button type="button" className="ad-link" onClick={() => { setQ(''); setRm(''); setCity(''); setPortal(''); }}>Clear filters</button>}
             <div className="ad-spacer" />
-            <span className="ad-count">{shown.length.toLocaleString('en-IN')} {noun}</span>
             {tab !== 'photos' && (
               <div className="ad-seg" role="group" aria-label="File format">
-                <button type="button" aria-pressed={format === 'jpg'} onClick={() => setFormat('jpg')}>JPEG</button>
-                <button type="button" aria-pressed={format === 'tif'} onClick={() => setFormat('tif')} title="Lossless, 300 ppi, for print">TIFF</button>
                 <button type="button" aria-pressed={format === 'pdf'} onClick={() => setFormat('pdf')} title="CMYK (FOGRA39 coated), one-page PDF at 300 ppi, lossless, with the trim box set to the 4 mm bleed">PDF · CMYK</button>
+                <button type="button" aria-pressed={format === 'tif'} onClick={() => setFormat('tif')} title="Lossless, 300 ppi, for print">TIFF</button>
               </div>
             )}
-            {canSaveFile() && <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={() => void saveAllOneZip()} title="One zip with everything, written straight to disk (no 60-file limit).">⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : tab !== 'photos' && format === 'pdf' ? 'PDF zip' : 'zip'})</button>}
-            {!canSaveFile() && <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={downloadAll}>⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : tab !== 'photos' && format === 'pdf' ? 'PDF zip' : 'zip'})</button>}
+            <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={canSaveFile() ? () => void saveAllOneZip() : downloadAll} title={canSaveFile() ? 'One zip with everything, written straight to disk (no 60-file limit).' : undefined}>⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : tab !== 'photos' && format === 'pdf' ? 'PDF zip' : 'zip'})</button>
           </div>
 
           {shown.length === 0 ? (

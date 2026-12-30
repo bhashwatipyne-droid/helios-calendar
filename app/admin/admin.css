@@ -97,6 +97,15 @@
 .ad-loading { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 60vh; color: var(--mute); }
 .ad-spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #EAD9C8; border-top-color: var(--orange); animation: spin .8s linear infinite; }
 
+/* calendar toolbar: filters on one row, count and download on the next */
+.ad-filters { gap: 10px; border-bottom: 0; padding-bottom: 10px; }
+.ad-filters .ad-search { flex: 1 1 260px; max-width: none; }
+.ad-filters .ad-search input, .ad-filters .ad-select, .ad-filters .ad-seg { height: 40px; }
+.ad-filters .ad-select { appearance: none; min-width: 170px; padding: 0 34px 0 12px; cursor: pointer;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%236B645A' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center; }
+.ad-actions { gap: 12px; padding-top: 10px; padding-bottom: 10px; border-top: 1px solid var(--line2); background: #FCFBF9; }
+.ad-actions .ad-count b { color: var(--ink); font-size: 15px; }
+.ad-actions .ad-btn { height: 38px; padding: 0 16px; }
 @media (max-width: 720px) {
   .ad-top-in, .ad-main { padding-left: 14px; padding-right: 14px; }
   .ad-brand span { display: none; }
