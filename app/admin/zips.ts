@@ -8,7 +8,7 @@ export const UNFILED = 'Not filed yet (old files)';
 /** Where a file sits in a zip or folder: City/<Dealer>_<ARN>.ext for calendars, Employees/... for staff. The RM is not in the name. */
 export const zipPath = (r: AdminRow, key: string) => {
   const file = key.split('/').pop() ?? key;
-  const folder = r.rm === 'Employees' ? 'Employees' : cityName(r.city, r.pincode) || 'No city';
+  const folder = r.rm === 'Employees' || r.rm === 'Unmapped' ? r.rm : cityName(r.city, r.pincode) || 'No city';
   return `${folder}/${file}`;
 };
 export const ist = (iso: string) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) : '');

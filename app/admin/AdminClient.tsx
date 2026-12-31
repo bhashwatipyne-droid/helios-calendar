@@ -11,7 +11,7 @@ import { TIFF_ZIP_MAX, UNFILED, canPickFolder, canSaveFile, jpegToCmykPdf, jpegT
 import './admin.css';
 
 /** Design-team view: two lists only. (Printer downloads, save problems and the database sync live at /admin/ops.) */
-type Tab = 'photos' | 'new' | 'emp' | 'unhidden' | 'hidden';
+type Tab = 'photos' | 'new' | 'emp' | 'unhidden' | 'unmapped' | 'hidden';
 type Portal = '' | 'mfd' | 'employee';
 type Job = { title: string; done: number; total: number };
 
@@ -26,6 +26,7 @@ export default function AdminClient() {
   const [rows, setRows] = useState<AdminRow[]>([]);
   const [cleared, setCleared] = useState<AdminRow[]>([]); // unhidden after the client's OK: own tab, own download
   const [hidden, setHidden] = useState<AdminRow[]>([]); // view-only: never part of a download
+  const [unmapped, setUnmapped] = useState<AdminRow[]>([]); // ARNs not in the BDM sheet: own tab, own download
   const [year, setYear] = useState(0);
   const [msg, setMsg] = useState('');
   const [job, setJob] = useState<Job | null>(null);
@@ -55,9 +56,10 @@ export default function AdminClient() {
       return setState('error');
     }
     const d = (await r.json()) as { year: number; rows: AdminRow[] };
-    // ARNs that aren't in the BDM sheet, and the ids in lib/hidden, are left out of the other tabs' lists, counts and downloads.
+    // ARNs that aren't in the BDM sheet (own tab) and the ids in lib/hidden are left out of the other tabs' lists, counts and downloads.
     const all = d.rows.map((r) => ({ ...r, city: cityName(r.city, r.pincode) }));
     setRows(all.filter((r) => r.rm !== 'Unmapped' && !isHidden(r.id) && !isCleared(r.id)));
+    setUnmapped(all.filter((r) => r.rm === 'Unmapped' && !isHidden(r.id) && !isCleared(r.id)));
     setCleared(all.filter((r) => isCleared(r.id)));
     setHidden(all.filter((r) => isDiscrepancy(r.id)));
     setYear(d.year);
@@ -70,7 +72,7 @@ export default function AdminClient() {
   const withPhoto = useMemo(() => rows.filter((r) => r.photoKey), [rows]);
   const newDesign = useMemo(() => rows.filter((r) => isNewDesign(r.updated)), [rows]);
   const employees = useMemo(() => rows.filter((r) => isEmployeeId(r.id)), [rows]);
-  const base = tab === 'hidden' ? hidden : tab === 'unhidden' ? cleared : tab === 'photos' ? withPhoto : tab === 'new' ? newDesign : employees;
+  const base = tab === 'hidden' ? hidden : tab === 'unhidden' ? cleared : tab === 'unmapped' ? unmapped : tab === 'photos' ? withPhoto : tab === 'new' ? newDesign : employees;
 
   const rmList = useMemo(() => [...new Set(base.map((r) => r.rm || UNFILED))].sort((a, b) => (a === UNFILED ? 1 : b === UNFILED ? -1 : a.localeCompare(b))), [base]);
   const cityList = useMemo(() => [...new Set(base.filter((r) => !rm || (r.rm || UNFILED) === rm).map((r) => r.city).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [base, rm]);
@@ -189,7 +191,7 @@ export default function AdminClient() {
   async function saveAllOneZip() {
     if (job) return;
     const fmt: Format = tab === 'photos' ? 'jpg' : format;
-    const kind = tab === 'photos' ? 'photos' : tab === 'new' ? 'calendars-new-design' : tab === 'unhidden' ? 'calendars-unhidden' : 'calendars-employees';
+    const kind = tab === 'photos' ? 'photos' : tab === 'new' ? 'calendars-new-design' : tab === 'unhidden' ? 'calendars-unhidden' : tab === 'unmapped' ? 'calendars-unmapped' : 'calendars-employees';
     let handle;
     try { handle = await pickZipFile(`helios-${year}-${kind}${fmt === 'tif' ? '-tiff' : fmt === 'pdf' ? '-pdf' : ''}-${tag}${new Date().toISOString().slice(0, 10)}.zip`); } catch { return; }
     const entries = sorted.map((r) => { const key = tab === 'photos' ? r.photoKey : r.key; return { key, path: zipPath(r, key) }; });
@@ -208,7 +210,7 @@ export default function AdminClient() {
     const fmt: Format = tab === 'photos' ? 'jpg' : format;
     const tif = fmt === 'tif';
     if (tif && shown.length > TIFF_ZIP_MAX) { setMsg(`A TIFF zip can hold up to ${TIFF_ZIP_MAX} calendars at a time (each is about 10 MB). Use “Save all as one zip” (Chrome) for everything at once, or narrow it with the City filter.`); return; }
-    const kind = tab === 'photos' ? 'photos' : tab === 'new' ? 'calendars-new-design' : tab === 'unhidden' ? 'calendars-unhidden' : 'calendars-employees';
+    const kind = tab === 'photos' ? 'photos' : tab === 'new' ? 'calendars-new-design' : tab === 'unhidden' ? 'calendars-unhidden' : tab === 'unmapped' ? 'calendars-unmapped' : 'calendars-employees';
     const entries = sorted.map((r) => { const key = tab === 'photos' ? r.photoKey : r.key; return { key, path: zipPath(r, key) }; });
     void run(tab === 'photos' ? 'photos' : 'calendars', entries.length, (p) => zipFiles(entries, p, fmt), `helios-${year}-${kind}${tif ? '-tiff' : fmt === 'pdf' ? '-pdf' : ''}-${tag}${new Date().toISOString().slice(0, 10)}.zip`);
   };
@@ -239,6 +241,7 @@ export default function AdminClient() {
           <nav className="ad-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={tab === 'new'} className="ad-tab" onClick={() => setTab('new')}>Calendars · new design<span className="ct">{newDesign.length}</span></button>
             <button type="button" role="tab" aria-selected={tab === 'emp'} className="ad-tab" onClick={() => setTab('emp')}>Employees<span className="ct">{employees.length}</span></button>
+            <button type="button" role="tab" aria-selected={tab === 'unmapped'} className="ad-tab" onClick={() => setTab('unmapped')}>Unmapped<span className="ct">{unmapped.length}</span></button>
             <button type="button" role="tab" aria-selected={tab === 'unhidden'} className="ad-tab" onClick={() => setTab('unhidden')}>Unhidden calendars<span className="ct">{cleared.length}</span></button>
             <button type="button" role="tab" aria-selected={tab === 'hidden'} className="ad-tab" onClick={() => setTab('hidden')}>Hidden calendars<span className="ct">{hidden.length}</span></button>
           </nav>
@@ -253,8 +256,8 @@ export default function AdminClient() {
         <section className="ad-card">
           <div className="ad-card-h">
             <div>
-              <h2>{tab === 'hidden' ? 'Hidden calendars' : tab === 'unhidden' ? 'Unhidden calendars' : tab === 'photos' ? 'Photos users placed in their calendar' : tab === 'new' ? 'Finished calendars on the new design' : 'Employee calendars'}</h2>
-              <p>{tab === 'hidden' ? 'Entries held back for a discrepancy. They are left out of the other tabs and their downloads. View only.' : tab === 'unhidden' ? 'Held back earlier and since cleared by the client for printing. Kept out of the other tabs, so download them from here.' : tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : tab === 'emp' ? 'Everyone who logged in as an employee, newest design or not. Filter, open or download them here like any other calendar; the download follows the same folders (one Employees folder).' : 'New design, 2195 × 2795 with 4 mm bleed and crop marks. Click one to open it full size. Use the City filter to download in smaller zips.'}</p>
+              <h2>{tab === 'hidden' ? 'Hidden calendars' : tab === 'unhidden' ? 'Unhidden calendars' : tab === 'unmapped' ? 'Unmapped calendars' : tab === 'photos' ? 'Photos users placed in their calendar' : tab === 'new' ? 'Finished calendars on the new design' : 'Employee calendars'}</h2>
+              <p>{tab === 'hidden' ? 'Entries held back for a discrepancy. They are left out of the other tabs and their downloads. View only.' : tab === 'unhidden' ? 'Held back earlier and since cleared by the client for printing. Kept out of the other tabs, so download them from here.' : tab === 'unmapped' ? 'ARNs that are not in the mapping sheet, so they have no RM or city. Kept out of the other tabs, so download them from here.' : tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : tab === 'emp' ? 'Everyone who logged in as an employee, newest design or not. Filter, open or download them here like any other calendar; the download follows the same folders (one Employees folder).' : 'New design, 2195 × 2795 with 4 mm bleed and crop marks. Click one to open it full size. Use the City filter to download in smaller zips.'}</p>
             </div>
           </div>
 
