@@ -9,9 +9,7 @@ const TEST = new Set([
 
 // Real entries held back for a discrepancy: listed in the Hidden calendars tab.
 const DISCREPANCY = new Set([
-  'ARN-18523', 'ARN-135009', 'ARN-181278', 'ARN-184140', 'ARN-322929',
-  // Possible test or wrong uploads, not yet cleared by the client
-  'ARN-132324', 'ARN-52475',
+  'ARN-135009', 'ARN-181278', 'ARN-184140', 'ARN-322929',
   // Second upload by the same person: the client wants only sosthab_laik printed
   'EMP-sosthab.laik_at_helioscapital.in',
 ]);
@@ -21,6 +19,8 @@ const CLEARED = new Set([
   'EMP-sushmita_gottupulla_at_helioscapital.in', 'EMP-sosthab_laik_at_helioscapital.in',
   'ARN-87690', 'ARN-92847', 'ARN-296419', 'ARN-158345', 'ARN-67682',
   'ARN-253274', 'ARN-167863', 'ARN-328006', 'ARN-315480', 'ARN-9539',
+  // Remade with the right photo on 31 Dec
+  'ARN-18523', 'ARN-132324', 'ARN-52475',
 ]);
 
 const norm = (id: string) => id.replace(/^ARN-0+/, 'ARN-');
