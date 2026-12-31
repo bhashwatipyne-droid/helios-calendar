@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { drawCalendar, loadImage } from '@/lib/calendar';
 import { CROP_MAX_W, MIN_SHARP_W, idFromFileName, cropRect, defaultPy } from '@/lib/crop';
 import { canvasToJpeg, photoToJpeg } from '@/lib/export';
-import { calendarKey, placeOf } from '@/lib/folders';
+import { placeOf } from '@/lib/folders';
 import { employeeEmail, isEmployeeId } from '@/lib/auth';
 import type { AdminRow } from '../../api/admin/list/route';
 
@@ -114,6 +114,7 @@ export default function ManualEntries({ token, running, setRunning }: { token: s
   const [note, setNote] = useState('');
   const [saved, setSaved] = useState<string[]>([]);
   const [replace, setReplace] = useState(false); // on = re-cropped photos may overwrite calendars that are already saved
+  const [extra, setExtra] = useState(false); // on = ARNs that already have a calendar get one more, nothing is overwritten
   const queue = useRef<Promise<void>>(Promise.resolve());
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const sigs = useRef<Record<string, string>>({});
@@ -184,6 +185,7 @@ export default function ManualEntries({ token, running, setRunning }: { token: s
   const problem = (it: Item): string => {
     if (!it.img) return it.why ?? 'file could not be read';
     if (!placeOf(it.id)) return 'not in the BDM sheet, so there is no folder for it';
+    if (extra && !isEmployeeId(it.id)) return ''; // saved next to what is there, under its own file name
     if (replace && existing?.has(it.id)) return ''; // same key, so the new calendar and photo take the old ones' place
     if (existing?.has(it.id) || (!isEmployeeId(it.id) && existing?.has(`ARN-${it.id.slice(4).padStart(6, '0')}`))) return 'already has a calendar saved';
     return '';
@@ -202,12 +204,12 @@ export default function ManualEntries({ token, running, setRunning }: { token: s
       const fresh = todo.filter((i) => !problem(i));
       for (let i = 0; i < fresh.length; i += 10) {
         const batch = fresh.slice(i, i + 10);
-        const res = await fetch('/api/admin/manual-urls', { method: 'POST', headers: { 'x-rebuild-token': token.trim() }, body: JSON.stringify({ ids: batch.map((b) => b.id) }) });
+        const res = await fetch('/api/admin/manual-urls', { method: 'POST', headers: { 'x-rebuild-token': token.trim() }, body: JSON.stringify({ ids: batch.map((b) => b.id), copy: extra }) });
         if (!res.ok) {
           setNote(res.status === 401 ? 'That token is wrong.' : res.status === 403 ? 'Saving is switched off on the server (REBUILD_TOKEN is not set).' : `Could not get upload links (HTTP ${res.status}).`);
           break;
         }
-        const urls = ((await res.json()) as { urls: { id: string; calendar: { url: string }; photo: { url: string } }[] }).urls;
+        const urls = ((await res.json()) as { urls: { id: string; calendar: { key: string; url: string }; photo: { url: string } }[] }).urls;
         for (const it of batch) {
           const u = urls.find((x) => x.id === it.id);
           change(it.id, { state: 'saving', why: undefined });
@@ -229,7 +231,7 @@ export default function ManualEntries({ token, running, setRunning }: { token: s
           if (why) change(it.id, { state: 'failed', why });
           else {
             change(it.id, { state: 'saved' });
-            done.push(it.id);
+            done.push(u!.calendar.key);
           }
         }
       }
@@ -266,11 +268,15 @@ export default function ManualEntries({ token, running, setRunning }: { token: s
           <input type="file" accept="image/*" multiple hidden onChange={(e) => { void pick(e.target.files); e.target.value = ''; }} aria-label="Choose photos" />
         </label>
         <button type="button" className="ad-btn primary" disabled={running || !token.trim() || !todo.length} onClick={() => void saveAll()}>
-          {replace ? 'Save / replace' : 'Save'} {todo.length} calendar{todo.length === 1 ? '' : 's'}
+          {extra ? 'Save extra' : replace ? 'Save / replace' : 'Save'} {todo.length} calendar{todo.length === 1 ? '' : 's'}
         </button>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 14 }}>
-          <input type="checkbox" checked={replace} disabled={running} onChange={(e) => setReplace(e.target.checked)} />
+          <input type="checkbox" checked={replace} disabled={running} onChange={(e) => { setReplace(e.target.checked); if (e.target.checked) setExtra(false); }} />
           Replace calendars that are already saved
+        </label>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 14 }}>
+          <input type="checkbox" checked={extra} disabled={running} onChange={(e) => { setExtra(e.target.checked); if (e.target.checked) setReplace(false); }} />
+          Add as an extra copy (keeps the saved one)
         </label>
         {!token.trim() && <span className="ad-count">Enter the token at the top to save.</span>}
       </div>
@@ -299,7 +305,7 @@ export default function ManualEntries({ token, running, setRunning }: { token: s
                   <div style={{ fontSize: 13, color: '#5b5750' }}>File: {it.fileName}{it.img ? ` · ${it.img.naturalWidth}×${it.img.naturalHeight}` : ''}</div>
                   {rmPending && <div style={{ fontSize: 13, color: '#9a5b00', marginTop: 4 }}>RM is &quot;Pending&quot; in the sheet, so this is filed under Pending until the RM is known.</div>}
                   {!sharp(it) && !bad && <div style={{ fontSize: 13, color: '#9a5b00', marginTop: 4 }}>This crop is smaller than the photo opening (973 px), so it may print a little soft. Zoom out if you can.</div>}
-                  {!bad && it.state === 'ready' && existing?.has(it.id) && <div style={{ fontSize: 13, color: '#9a5b00', marginTop: 4 }}>Will replace the calendar and photo already saved.</div>}
+                  {!bad && it.state === 'ready' && !extra && existing?.has(it.id) && <div style={{ fontSize: 13, color: '#9a5b00', marginTop: 4 }}>Will replace the calendar and photo already saved.</div>}
                   {bad && <div style={{ fontSize: 13, color: '#b00020', marginTop: 4 }}>Will not be saved: {bad}.</div>}
                   <div style={{ fontSize: 13, marginTop: 6 }}>
                     {it.state === 'saving' && 'Saving…'}
@@ -325,9 +331,9 @@ export default function ManualEntries({ token, running, setRunning }: { token: s
         <div className="ad-pad">
           <b>Straight from storage:</b>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 8 }}>
-            {saved.map((id) => (
+            {saved.map((key) => (
               // eslint-disable-next-line @next/next/no-img-element
-              <img key={id} src={`/api/admin/thumb?k=${encodeURIComponent(calendarKey(id))}&v=${Date.now()}`} alt={id} style={{ width: 160, border: '1px solid #E6E2DA' }} />
+              <img key={key} src={`/api/admin/thumb?k=${encodeURIComponent(key)}&v=${Date.now()}`} alt={key.split('/').pop()} style={{ width: 160, border: '1px solid #E6E2DA' }} />
             ))}
           </div>
         </div>

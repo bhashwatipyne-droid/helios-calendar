@@ -1,5 +1,5 @@
 import { employeeEmail, isNameOnlyId } from '@/lib/auth';
-import { PHOTO_PREFIX, parseKey, photoKey, placeOf, type ParsedKey } from '@/lib/folders';
+import { PHOTO_PREFIX, copyNo, parseKey, photoKeyOf, placeOf, type ParsedKey } from '@/lib/folders';
 
 /** One stored calendar, as the admin table, the exports and the D1 `entries` table show it. */
 export type AdminRow = {
@@ -19,7 +19,7 @@ export type AdminRow = {
 
 export function toRow(key: string, p: ParsedKey, hasPhoto: boolean, updated: string, size: number): AdminRow {
   const place = placeOf(p.id);
-  return { id: p.id, key, photoKey: hasPhoto ? photoKey(p.id) : '', rm: p.rm, city: p.city, pincode: p.pincode, name: place?.name ?? '', address: place?.address ?? '', updated, size };
+  return { id: p.id, key, photoKey: hasPhoto ? photoKeyOf(key, p.id) : '', rm: p.rm, city: p.city, pincode: p.pincode, name: place?.name ?? '', address: place?.address ?? '', updated, size };
 }
 
 // Same exclusions as the Excel exports.
@@ -31,6 +31,7 @@ function ist(iso: string) {
   return d.toISOString().slice(0, 16).replace('T', ' ');
 }
 function note(r: AdminRow) {
+  if (copyNo(r.key)) return `Additional copy ${copyNo(r.key)}`;
   if (SUSPECT.has(r.id)) return 'Employee; looks like a test entry';
   if (isNameOnlyId(r.id)) return 'Employee; added by name, email not known';
   if (r.id.startsWith('EMP-')) return 'Employee';
@@ -59,17 +60,18 @@ export function upsertEntry(r: AdminRow) {
 
 /**
  * One row per person. A person can have two files: an old flat one (saved before folders existed) and a filed one.
- * Keep the newest save; on a tie keep the filed one.
+ * Keep the newest save; on a tie keep the filed one. Additional copies (see copyNo) are calendars of their own and all stay.
  */
 export function oneRowPerId(rows: AdminRow[]): AdminRow[] {
   const best = new Map<string, AdminRow>();
+  const who = (r: AdminRow) => `${r.id}#${copyNo(r.key)}`;
   for (const r of rows) {
-    const cur = best.get(r.id);
-    if (!cur) { best.set(r.id, r); continue; }
+    const cur = best.get(who(r));
+    if (!cur) { best.set(who(r), r); continue; }
     const [a, b] = [Date.parse(r.updated), Date.parse(cur.updated)];
-    if (a > b || (a === b && !!r.rm && !cur.rm)) best.set(r.id, r);
+    if (a > b || (a === b && !!r.rm && !cur.rm)) best.set(who(r), r);
   }
-  return rows.filter((r) => best.get(r.id) === r);
+  return rows.filter((r) => best.get(who(r)) === r);
 }
 
 /**

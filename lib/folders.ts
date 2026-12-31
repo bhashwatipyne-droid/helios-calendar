@@ -53,6 +53,12 @@ export function calendarKey(id: string, prefix: string = PREFIX): string {
 /** Key of the distributor's placed photo: same path as the calendar, under photos/<year>/. */
 export const photoKey = (id: string) => calendarKey(id, PHOTO_PREFIX);
 
+/** A second, third... calendar for the same ARN sits next to the first as "<Dealer> - copy N_<ARN>.jpg". 0 = the first one. */
+export const copyNo = (key: string) => Number(key.match(/ - copy (\d+)_[^/]+\.jpg$/)?.[1] ?? 0);
+export const copyKey = (id: string, n: number) => calendarKey(id).replace(`_${id}.jpg`, ` - copy ${n}_${id}.jpg`);
+/** The photo that belongs to one stored calendar: each copy has its own, at the same path under photos/. */
+export const photoKeyOf = (key: string, id: string) => (copyNo(key) ? PHOTO_PREFIX + key.slice(PREFIX.length) : photoKey(id));
+
 /** Old flat key used before folders existed (still read, never written). */
 export const legacyKey = (id: string) => `${PREFIX}${id}.jpg`;
 

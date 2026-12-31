@@ -1,5 +1,6 @@
 'use client';
 import { cityName } from '@/lib/city';
+import { copyNo } from '@/lib/folders';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { saveBlob } from '@/lib/export';
@@ -295,7 +296,7 @@ export default function AdminClient() {
                     </a>
                   ) : <div className="img"><span className="ad-spin" /></div>}
                   <figcaption>
-                    <b>{r.name || '—'}</b>
+                    <b>{r.name || '—'}{copyNo(r.key) ? ` (copy ${copyNo(r.key)})` : ''}</b>
                     <span>{who(r)}</span>
                     <span className="mute">{[r.rm || UNFILED, r.city].filter(Boolean).join(' · ')}</span>
                     <button type="button" className="ad-link" onClick={() => void saveOne(r.photoKey, fileName(r))}>Download</button>
@@ -312,7 +313,7 @@ export default function AdminClient() {
                     <img src={`/api/admin/thumb?k=${encodeURIComponent(r.key)}&v=${encodeURIComponent(r.updated)}`} alt={`Calendar of ${r.name || r.id}`} loading="lazy" />
                   </button>
                   <figcaption>
-                    <b>{r.name || '—'}</b>
+                    <b>{r.name || '—'}{copyNo(r.key) ? ` (copy ${copyNo(r.key)})` : ''}</b>
                     <span>{who(r)}</span>
                     <span><span className="mute">RM: </span>{r.rm || UNFILED}</span>
                     {r.pincode && <span><span className="mute">Pin: </span>{r.pincode}</span>}

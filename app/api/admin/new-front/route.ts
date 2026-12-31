@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { PREFIX, frontBackupKeyOf, isAllowedKey, parseKey, photoKey } from '@/lib/folders';
+import { PREFIX, frontBackupKeyOf, isAllowedKey, parseKey, photoKeyOf } from '@/lib/folders';
 import { swapFront } from '@/lib/front-swap';
 import { r2 } from '@/lib/r2';
 import { rebuildDenied } from '@/lib/rebuild-auth';
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
     if (!cal.ok) throw new Error(`calendar HTTP ${cal.status}`);
     const etag = cal.headers.get('etag');
     if (!etag) throw new Error('no etag');
-    const photo = await c.aws.fetch(at(photoKey(parsed.id)));
+    const photo = await c.aws.fetch(at(photoKeyOf(key, parsed.id)));
     if (!photo.ok && photo.status !== 404) throw new Error(`photo HTTP ${photo.status}`);
     const { front, jpeg, from } = await swapFront(Buffer.from(await cal.arrayBuffer()), photo.ok ? Buffer.from(await photo.arrayBuffer()) : null);
     if (front === 'new') return NextResponse.json({ result: 'already' });

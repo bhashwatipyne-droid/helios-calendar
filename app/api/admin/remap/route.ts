@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { d1Batch, d1Configured } from '@/lib/d1';
 import { isTestEntry, toRow, upsertEntry } from '@/lib/entries';
-import { PHOTO_PREFIX, PREFIX, calendarKey, isAllowedKey, parseKey, photoKey, remapBackupKeyOf } from '@/lib/folders';
+import { PHOTO_PREFIX, PREFIX, calendarKey, copyNo, isAllowedKey, parseKey, photoKey, remapBackupKeyOf } from '@/lib/folders';
 import { r2 } from '@/lib/r2';
 import { rebuildDenied } from '@/lib/rebuild-auth';
 
@@ -24,6 +24,8 @@ export async function POST(req: Request) {
   const list = Array.isArray(keys) && keys.length && keys.length <= 6 && keys.every((k) => typeof k === 'string' && k.startsWith(PREFIX) && isAllowedKey(k)) ? (keys as string[]) : null;
   const id = list ? parseKey(list[0])?.id : undefined;
   if (!list || !id || list.some((k) => parseKey(k)?.id !== id)) return NextResponse.json({ error: 'Bad request' }, { status: 400 });
+  // Moving merges a person's files into one, which would lose an additional copy.
+  if (list.some((k) => copyNo(k))) return NextResponse.json({ error: 'This person has an additional copy; not moved.' }, { status: 409 });
   const c = r2();
   if (!c) return NextResponse.json({ error: 'Storage not configured.' }, { status: 503 });
 
