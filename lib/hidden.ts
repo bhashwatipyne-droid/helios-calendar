@@ -16,6 +16,14 @@ const DISCREPANCY = new Set([
   'EMP-sosthab.laik_at_helioscapital.in',
 ]);
 
+// Held back earlier, then cleared by the client for printing: listed only in the Unhidden tab.
+const CLEARED = new Set([
+  'EMP-sushmita_gottupulla_at_helioscapital.in', 'EMP-sosthab_laik_at_helioscapital.in',
+  'ARN-87690', 'ARN-92847', 'ARN-296419', 'ARN-158345', 'ARN-67682',
+  'ARN-253274', 'ARN-167863', 'ARN-328006', 'ARN-315480', 'ARN-9539',
+]);
+
 const norm = (id: string) => id.replace(/^ARN-0+/, 'ARN-');
 export const isDiscrepancy = (id: string) => DISCREPANCY.has(norm(id));
 export const isHidden = (id: string) => TEST.has(norm(id)) || DISCREPANCY.has(norm(id));
+export const isCleared = (id: string) => CLEARED.has(norm(id));
