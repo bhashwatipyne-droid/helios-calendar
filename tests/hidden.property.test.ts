@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isCleared, isHidden } from '../lib/hidden';
+import { isCleared, isHidden, isLot2 } from '../lib/hidden';
 
 describe('isHidden', () => {
   it('matches listed ids, ignoring leading zeros in ARNs', () => {
