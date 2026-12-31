@@ -5,12 +5,11 @@ import { encodeTiff } from '@/lib/tiff';
 import type { AdminRow } from '../api/admin/list/route';
 
 export const UNFILED = 'Not filed yet (old files)';
-/** Where a file sits in a zip or folder: City/<RM>_<Dealer>_<ARN>.ext for calendars, Employees/... for staff; photos keep their plain name. */
+/** Where a file sits in a zip or folder: City/<Dealer>_<ARN>.ext for calendars, Employees/... for staff. The RM is not in the name. */
 export const zipPath = (r: AdminRow, key: string) => {
   const file = key.split('/').pop() ?? key;
-  const name = r.rm && key.startsWith('calendars/') ? `${r.rm}_${file}` : file;
   const folder = r.rm === 'Employees' ? 'Employees' : cityName(r.city, r.pincode) || 'No city';
-  return `${folder}/${name}`;
+  return `${folder}/${file}`;
 };
 export const ist = (iso: string) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) : '');
 
