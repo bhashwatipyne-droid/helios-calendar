@@ -11,7 +11,7 @@ import { TIFF_ZIP_MAX, UNFILED, canPickFolder, canSaveFile, jpegToCmykPdf, jpegT
 import './admin.css';
 
 /** Design-team view: two lists only. (Printer downloads, save problems and the database sync live at /admin/ops.) */
-type Tab = 'photos' | 'new' | 'old' | 'emp';
+type Tab = 'photos' | 'new' | 'old' | 'emp' | 'hidden';
 type Portal = '' | 'mfd' | 'employee';
 type Job = { title: string; done: number; total: number };
 
@@ -24,6 +24,7 @@ const fileName = (r: AdminRow) => `${slug(r.name || 'photo')}_${r.id}.jpg`;
 export default function AdminClient() {
   const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading');
   const [rows, setRows] = useState<AdminRow[]>([]);
+  const [hidden, setHidden] = useState<AdminRow[]>([]); // view-only: never part of a download
   const [year, setYear] = useState(0);
   const [msg, setMsg] = useState('');
   const [job, setJob] = useState<Job | null>(null);
@@ -53,8 +54,11 @@ export default function AdminClient() {
       return setState('error');
     }
     const d = (await r.json()) as { year: number; rows: AdminRow[] };
-    // ARNs that aren't in the BDM sheet are kept out of this page (list, counts, downloads); they stay in storage and in /admin/ops.
-    setRows(d.rows.filter((r) => r.rm !== 'Unmapped' && !isHidden(r.id)).map((r) => ({ ...r, city: cityName(r.city, r.pincode) })));
+    // ARNs that aren't in the BDM sheet, and the ids in lib/hidden, are left out of the other tabs' lists, counts and downloads.
+    const all = d.rows.map((r) => ({ ...r, city: cityName(r.city, r.pincode) }));
+    const isOut = (r: AdminRow) => r.rm === 'Unmapped' || isHidden(r.id);
+    setRows(all.filter((r) => !isOut(r)));
+    setHidden(all.filter(isOut));
     setYear(d.year);
     setState('ready');
   }, []);
@@ -66,7 +70,7 @@ export default function AdminClient() {
   const newDesign = useMemo(() => rows.filter((r) => isNewDesign(r.updated)), [rows]);
   const employees = useMemo(() => rows.filter((r) => isEmployeeId(r.id)), [rows]);
   const oldDesign = useMemo(() => rows.filter((r) => !isNewDesign(r.updated)), [rows]);
-  const base = tab === 'photos' ? withPhoto : tab === 'new' ? newDesign : tab === 'emp' ? employees : oldDesign;
+  const base = tab === 'hidden' ? hidden : tab === 'photos' ? withPhoto : tab === 'new' ? newDesign : tab === 'emp' ? employees : oldDesign;
 
   const rmList = useMemo(() => [...new Set(base.map((r) => r.rm || UNFILED))].sort((a, b) => (a === UNFILED ? 1 : b === UNFILED ? -1 : a.localeCompare(b))), [base]);
   const cityList = useMemo(() => [...new Set(base.filter((r) => !rm || (r.rm || UNFILED) === rm).map((r) => r.city).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [base, rm]);
@@ -236,6 +240,7 @@ export default function AdminClient() {
             <button type="button" role="tab" aria-selected={tab === 'new'} className="ad-tab" onClick={() => setTab('new')}>Calendars · new design<span className="ct">{newDesign.length}</span></button>
             <button type="button" role="tab" aria-selected={tab === 'emp'} className="ad-tab" onClick={() => setTab('emp')}>Employees<span className="ct">{employees.length}</span></button>
             <button type="button" role="tab" aria-selected={tab === 'old'} className="ad-tab" onClick={() => setTab('old')}>Calendars · old design<span className="ct">{oldDesign.length}</span></button>
+            <button type="button" role="tab" aria-selected={tab === 'hidden'} className="ad-tab" onClick={() => setTab('hidden')}>Hidden calendars<span className="ct">{hidden.length}</span></button>
           </nav>
         </div>
       </header>
@@ -248,8 +253,8 @@ export default function AdminClient() {
         <section className="ad-card">
           <div className="ad-card-h">
             <div>
-              <h2>{tab === 'photos' ? 'Photos users placed in their calendar' : tab === 'new' ? 'Finished calendars on the new design' : tab === 'emp' ? 'Employee calendars' : 'Finished calendars on the old design'}</h2>
-              <p>{tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : tab === 'emp' ? 'Everyone who logged in as an employee, newest design or not. Filter, open or download them here like any other calendar; the download follows the same folders (one Employees folder).' : tab === 'new' ? 'New design, 2195 × 2795 with 4 mm bleed and crop marks. Click one to open it full size. Use the City filter to download in smaller zips.' : 'Saved before the design change: 2101 × 2701, no bleed or crop marks. Kept separate so they are not mixed into print files.'}</p>
+              <h2>{tab === 'hidden' ? 'Hidden calendars' : tab === 'photos' ? 'Photos users placed in their calendar' : tab === 'new' ? 'Finished calendars on the new design' : tab === 'emp' ? 'Employee calendars' : 'Finished calendars on the old design'}</h2>
+              <p>{tab === 'hidden' ? 'Left out of the other tabs and their downloads: test or wrong entries, and ARNs not in the RM sheet (shown as Unmapped). View only.' : tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : tab === 'emp' ? 'Everyone who logged in as an employee, newest design or not. Filter, open or download them here like any other calendar; the download follows the same folders (one Employees folder).' : tab === 'new' ? 'New design, 2195 × 2795 with 4 mm bleed and crop marks. Click one to open it full size. Use the City filter to download in smaller zips.' : 'Saved before the design change: 2101 × 2701, no bleed or crop marks. Kept separate so they are not mixed into print files.'}</p>
             </div>
           </div>
 
@@ -270,7 +275,7 @@ export default function AdminClient() {
               <span className="ad-count"><b>{shown.length.toLocaleString('en-IN')}</b> {noun}</span>
               {filtered && <button type="button" className="ad-link" onClick={() => { setQ(''); setRm(''); setCity(''); setPortal(''); }}>Clear filters</button>}
               <div className="ad-spacer" />
-              <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={canSaveFile() ? () => void saveAllOneZip() : downloadAll} title={canSaveFile() ? 'One zip with everything, written straight to disk (no 60-file limit).' : undefined}>⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : tab !== 'photos' && format === 'pdf' ? 'CMYK PDF zip' : 'zip'})</button>
+              {tab !== 'hidden' && <button type="button" className="ad-btn primary" disabled={!shown.length || !!job} onClick={canSaveFile() ? () => void saveAllOneZip() : downloadAll} title={canSaveFile() ? 'One zip with everything, written straight to disk (no 60-file limit).' : undefined}>⬇ Download all {shown.length.toLocaleString('en-IN')} ({tab !== 'photos' && format === 'tif' ? 'TIFF zip' : tab !== 'photos' && format === 'pdf' ? 'CMYK PDF zip' : 'zip'})</button>}
             </div>
           </div>
 
@@ -318,10 +323,14 @@ export default function AdminClient() {
                     )}
                     <span className="acts">
                       <button type="button" className="ad-link" onClick={() => void open(r.key)}>Open</button>
-                      <span className="mute"> · </span>
-                      <button type="button" className="ad-link" onClick={() => void saveOne(r.key, r.key.split('/').pop() ?? `${r.id}.jpg`, format)}>Download{format === 'tif' ? ' TIFF' : format === 'pdf' ? ' PDF' : ''}</button>
+                      {tab !== 'hidden' && (
+                        <>
+                          <span className="mute"> · </span>
+                          <button type="button" className="ad-link" onClick={() => void saveOne(r.key, r.key.split('/').pop() ?? `${r.id}.jpg`, format)}>Download{format === 'tif' ? ' TIFF' : format === 'pdf' ? ' PDF' : ''}</button>
+                        </>
+                      )}
                     </span>
-                    {r.older?.map((o) => (
+                    {tab !== 'hidden' && r.older?.map((o) => (
                       <span key={o.key} className="acts">
                         <button type="button" className="ad-link" title={`Another stored copy, saved ${ist(o.updated)}`} onClick={() => void saveOne(o.key, `${r.id}_older_${o.updated.slice(0, 10)}.jpg`, format)}>Older copy ({new Date(o.updated).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })})</button>
                       </span>
