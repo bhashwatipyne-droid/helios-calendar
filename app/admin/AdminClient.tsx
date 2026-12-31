@@ -6,7 +6,7 @@ import { saveBlob } from '@/lib/export';
 import { displayLabel, isEmployeeId } from '@/lib/auth';
 import { isNewDesign } from '@/lib/design';
 import type { AdminRow } from '../api/admin/list/route';
-import { isHidden } from '@/lib/hidden';
+import { isDiscrepancy, isHidden } from '@/lib/hidden';
 import { TIFF_ZIP_MAX, UNFILED, canPickFolder, canSaveFile, jpegToCmykPdf, jpegToTiff, pickFolder, pickZipFile, saveOneZip, saveToFolder, pdfName, ist, sign, tifName, type Format, zipFiles, zipPath } from './zips';
 import './admin.css';
 
@@ -56,9 +56,8 @@ export default function AdminClient() {
     const d = (await r.json()) as { year: number; rows: AdminRow[] };
     // ARNs that aren't in the BDM sheet, and the ids in lib/hidden, are left out of the other tabs' lists, counts and downloads.
     const all = d.rows.map((r) => ({ ...r, city: cityName(r.city, r.pincode) }));
-    const isOut = (r: AdminRow) => r.rm === 'Unmapped' || isHidden(r.id);
-    setRows(all.filter((r) => !isOut(r)));
-    setHidden(all.filter(isOut));
+    setRows(all.filter((r) => r.rm !== 'Unmapped' && !isHidden(r.id)));
+    setHidden(all.filter((r) => isDiscrepancy(r.id)));
     setYear(d.year);
     setState('ready');
   }, []);
@@ -252,7 +251,7 @@ export default function AdminClient() {
           <div className="ad-card-h">
             <div>
               <h2>{tab === 'hidden' ? 'Hidden calendars' : tab === 'photos' ? 'Photos users placed in their calendar' : tab === 'new' ? 'Finished calendars on the new design' : 'Employee calendars'}</h2>
-              <p>{tab === 'hidden' ? 'Left out of the other tabs and their downloads: test or wrong entries, and ARNs not in the RM sheet (shown as Unmapped). View only.' : tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : tab === 'emp' ? 'Everyone who logged in as an employee, newest design or not. Filter, open or download them here like any other calendar; the download follows the same folders (one Employees folder).' : 'New design, 2195 × 2795 with 4 mm bleed and crop marks. Click one to open it full size. Use the City filter to download in smaller zips.'}</p>
+              <p>{tab === 'hidden' ? 'Entries held back for a discrepancy. They are left out of the other tabs and their downloads. View only.' : tab === 'photos' ? 'The photo each person uploaded and positioned. Click a photo to open it full size.' : tab === 'emp' ? 'Everyone who logged in as an employee, newest design or not. Filter, open or download them here like any other calendar; the download follows the same folders (one Employees folder).' : 'New design, 2195 × 2795 with 4 mm bleed and crop marks. Click one to open it full size. Use the City filter to download in smaller zips.'}</p>
             </div>
           </div>
 
